@@ -70,7 +70,7 @@ export default function Navbar({
           {/* Right Action Buttons */}
           <div className="hidden lg:flex items-center gap-4">
             <button
-              type="button"
+              type="button" 
               onClick={onToggleDarkMode}
               className="w-9 h-9 rounded-full border border-slate-200 bg-white text-slate-600 hover:text-purple-700 hover:border-purple-300 transition flex items-center justify-center"
               aria-label={isDarkMode ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
