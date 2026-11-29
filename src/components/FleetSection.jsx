@@ -6,7 +6,11 @@ export default function FleetSection({
   vehicles, 
   activeCategory, 
   setActiveCategory, 
-  onSelectVehicle 
+  onSelectVehicle,
+  loading = false,
+  error = null,
+  onRetry,
+  dateFiltered = false
 }) {
   const [showAllVehicles, setShowAllVehicles] = useState(false);
   const formatPrice = (price) => {
@@ -39,7 +43,7 @@ export default function FleetSection({
             PILIHAN TERFAVORIT
           </span>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-            Armada Siap Jalan Hari Ini
+            {dateFiltered ? 'Armada Tersedia untuk Jadwal Anda' : 'Armada Siap Jalan Hari Ini'}
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-xl">
             Semua unit telah melewati 25 titik inspeksi kebersihan dan sanitasi semi-dalam.
@@ -68,13 +72,44 @@ export default function FleetSection({
         </div>
       </div>
 
+      <p className="sr-only" role="status" aria-live="polite">
+        {loading ? 'Memuat armada...' : error ? 'Gagal memuat armada.' : `${vehicles.length} kendaraan ditemukan.`}
+      </p>
+
       {/* Grid of Vehicles */}
-      {vehicles.length === 0 ? (
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden animate-pulse">
+              <div className="aspect-[16/10] bg-slate-100" />
+              <div className="p-5 space-y-3">
+                <div className="h-4 w-2/3 bg-slate-100 rounded" />
+                <div className="h-3 w-full bg-slate-100 rounded" />
+                <div className="h-10 w-full bg-slate-100 rounded-xl" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : error ? (
+        <div role="alert" className="bg-white rounded-3xl p-12 text-center border border-red-200">
+          <p className="text-red-600 font-semibold text-sm">{error.message}</p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-4 px-4 py-2 bg-purple-600 text-white rounded-xl text-xs font-bold"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      ) : vehicles.length === 0 ? (
         <div className="bg-white rounded-3xl p-12 text-center border border-slate-200">
           <p className="text-slate-500 font-medium text-sm">
-            Tidak ada kendaraan yang sesuai dengan kriteria pencarian atau kategori ini.
+            {dateFiltered
+              ? 'Tidak ada kendaraan yang tersedia di kota dan waktu yang dipilih. Coba ubah tanggal atau kota.'
+              : 'Tidak ada kendaraan yang sesuai dengan kriteria pencarian atau kategori ini.'}
           </p>
           <button
+            type="button"
             onClick={() => setActiveCategory('Semua')}
             className="mt-4 px-4 py-2 bg-purple-600 text-white rounded-xl text-xs font-bold"
           >
@@ -185,7 +220,7 @@ export default function FleetSection({
         </div>
       )}
 
-      {vehicles.length > 6 && (
+      {!loading && !error && vehicles.length > 6 && (
         <div className="mt-8 flex justify-center">
           <button
             type="button"

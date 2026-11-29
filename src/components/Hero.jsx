@@ -35,13 +35,14 @@ export default function Hero({ searchQuery, setSearchQuery, onSearchSubmit }) {
             className="relative flex items-center bg-white rounded-full border border-purple-100/80 shadow-lg shadow-purple-900/5 p-1.5 focus-within:ring-2 focus-within:ring-purple-500/20 focus-within:border-purple-300 transition-all"
           >
             <div className="pl-4 pr-2 text-slate-400">
-              <Search className="w-4 h-4 text-slate-400" />
+              <Search className="w-4 h-4 text-slate-400" aria-hidden="true" />
             </div>
 
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Cari mobil atau motor"
               placeholder="Cari mobil atau motor..."
               className="w-full bg-transparent text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none py-2"
             />

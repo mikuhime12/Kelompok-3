@@ -1,7 +1,9 @@
 import { Router } from "express";
 import crypto from "node:crypto";
 import pool from "../db.js";
-import { ApiError, notFound, sendData, validationError } from "../lib/http.js";
+import { ApiError, notFound, sendData, sendList, validationError } from "../lib/http.js";
+import { requireRole } from "../middleware/auth.js";
+import { bookingLimiter, lookupLimiter } from "../lib/rateLimit.js";
 import { bookingToApi, toWib } from "../lib/mappers.js";
 import {
   CANCEL_FREE_HOURS,
@@ -40,11 +42,26 @@ function readToken(req) {
   return typeof req.query.token === "string" ? req.query.token : "";
 }
 
+// Akses ke booking: token yang benar ATAU pemilik akun yang sedang login.
+function canAccess(booking, req) {
+  if (req.session?.userId && booking.account_id === req.session.userId) return true;
+  return tokenMatches(booking.access_token, readToken(req));
+}
+
 function tokenMatches(expected, given) {
   const a = Buffer.from(String(expected));
   const b = Buffer.from(String(given));
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
+
+// GET /api/bookings/mine — histori booking untuk akun client yang sedang login.
+router.get("/mine", ...requireRole("client", "perental", "admin"), async (req, res) => {
+  const { rows } = await pool.query(
+    `${BOOKING_SELECT} WHERE b.account_id = $1 ORDER BY b.created_at DESC`,
+    [req.user.id]
+  );
+  sendList(res, rows.map((row) => bookingToApi(row)));
+});
 
 const bookingNotFound = () => notFound("BOOKING_NOT_FOUND", "Pemesanan tidak ditemukan.");
 
@@ -143,7 +160,7 @@ function replayOrConflict(existing, input, customer) {
   return bookingToApi(existing, { includeToken: true });
 }
 
-router.post("/", async (req, res) => {
+router.post("/", bookingLimiter, async (req, res) => {
   const core = parseBookingCore(req.body);
   const cust = parseCustomer(req.body);
   const details = [...core.details, ...cust.details];
@@ -178,16 +195,18 @@ router.post("/", async (req, res) => {
     );
 
     const accessToken = crypto.randomBytes(32).toString("hex"); // 64 karakter
+    const accountId = req.session?.userId ?? null;
 
     const inserted = await client.query(
       `INSERT INTO bookings
-         (vehicle_id, location_id, rental_type, pickup_at, return_at, duration_days,
+         (account_id, vehicle_id, location_id, rental_type, pickup_at, return_at, duration_days,
           customer_name, customer_phone,
           vehicle_subtotal, driver_subtotal, discount, total, currency,
           access_token, idempotency_key)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
        RETURNING id`,
       [
+        accountId,
         vehicle.id,
         location.id,
         input.rentalType,
@@ -240,21 +259,20 @@ router.post("/", async (req, res) => {
 
 // ---------- GET /api/bookings/:bookingId ----------
 
-router.get("/:bookingId", async (req, res) => {
+router.get("/:bookingId", lookupLimiter, async (req, res) => {
   const { bookingId } = req.params;
   if (!UUID_RE.test(bookingId)) throw bookingNotFound();
 
   const { rows } = await pool.query(`${BOOKING_SELECT} WHERE b.id = $1`, [bookingId]);
   // 404 yang sama untuk "tidak ada" dan "token salah" agar ID tidak bisa ditebak
-  if (rows.length === 0 || !tokenMatches(rows[0].access_token, readToken(req)))
-    throw bookingNotFound();
+  if (rows.length === 0 || !canAccess(rows[0], req)) throw bookingNotFound();
 
   sendData(res, bookingToApi(rows[0]));
 });
 
 // ---------- POST /api/bookings/:bookingId/cancel ----------
 
-router.post("/:bookingId/cancel", async (req, res) => {
+router.post("/:bookingId/cancel", lookupLimiter, async (req, res) => {
   const { bookingId } = req.params;
   if (!UUID_RE.test(bookingId)) throw bookingNotFound();
 
@@ -277,8 +295,7 @@ router.post("/:bookingId/cancel", async (req, res) => {
       `${BOOKING_SELECT} WHERE b.id = $1 FOR UPDATE OF b`,
       [bookingId]
     );
-    if (rows.length === 0 || !tokenMatches(rows[0].access_token, readToken(req)))
-      throw bookingNotFound();
+    if (rows.length === 0 || !canAccess(rows[0], req)) throw bookingNotFound();
 
     const booking = rows[0];
 

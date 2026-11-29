@@ -35,3 +35,46 @@ Foto kendaraan armada berasal dari Wikimedia Commons. Gambar berlisensi CC BY-SA
 | Wuling Air ev | [2022 Wuling Air EV, Central Surabaya](https://commons.wikimedia.org/wiki/File:2022_Wuling_Air_EV%2C_Central_Surabaya.jpg) | Alex Neman | CC BY-SA 4.0 |
 | BYD Atto 3 | [BYD Atto 3](https://commons.wikimedia.org/wiki/File:BYD_Atto_3_1X7A6494.jpg) | Alexander Migl | CC BY-SA 4.0 |
 | Hyundai IONIQ 5 | [Hyundai Ioniq 5](https://commons.wikimedia.org/wiki/File:Hyundai_Ioniq_5.jpg) | TTTNIS | CC0 |
+
+## Menjalankan dengan Supabase (database hosting)
+
+1. Buat project di Supabase, lalu ambil connection string: **Project Settings → Database → Connection string**.
+   Gunakan **Session pooler** (port 5432). Tambahkan `?sslmode=require` di akhir URL untuk migrasi.
+2. Salin `backend/.env.example` menjadi `backend/.env`, isi `DATABASE_URL`, `SESSION_SECRET`, dan `FRONTEND_ORIGIN`.
+3. Di folder `backend`: `npm install`, `npm run migrate -- up`, lalu `npm run seed`.
+   Migrasi terakhir mengaktifkan Row Level Security agar tabel tidak terbuka lewat API publik Supabase.
+4. Jalankan backend: `npm start` (folder `backend`), frontend: `npm run dev` (folder root).
+5. Akun admin pertama: daftar lewat website, lalu ubah role di SQL Editor Supabase:
+   `UPDATE daftar_akun SET role = 'admin' WHERE email = 'email-anda@contoh.com';`
+
+### Deployment (frontend GitHub Pages + backend di hosting terpisah)
+
+- GitHub → Settings → Secrets and variables → Actions → **Variables** → tambahkan `VITE_API_URL` (URL backend `https://...`, tanpa garis miring akhir).
+- Backend production: `NODE_ENV=production`, `FRONTEND_ORIGIN=https://<akun>.github.io`, `SESSION_SAME_SITE=none`, `SESSION_COOKIE_SECURE=true`, `SESSION_SECRET` acak ≥ 32 karakter. Backend wajib HTTPS.
+
+## Cakupan fitur
+
+| Fitur | Status |
+|---|---|
+| Autentikasi berbasis role (client, perental, admin), sesi di database, rate limiting login/registrasi | ✅ |
+| Daftar armada, pencarian, filter kota/jenis/kategori/tanggal (stok dicek server) | ✅ |
+| Pemesanan nyata ke server (harga, ketersediaan, idempotency), riwayat akun, pembatalan | ✅ |
+| Cek status & pembatalan pesanan tanpa akun (nomor pesanan + kode akses, menu **Cek Pesanan**) | ✅ |
+| Dashboard admin: ringkasan statistik, CRUD kendaraan, ubah status booking, ubah role pengguna | ✅ |
+| Foto kendaraan di cloud storage (Supabase Storage) atau URL gambar | ✅ (perlu konfigurasi di bawah) |
+| Validasi data di server (422 dengan rincian per field) | ✅ |
+
+### Penyimpanan foto (Supabase Storage)
+
+1. Supabase → **Storage** → buat bucket `vehicle-photos`, centang **Public bucket**.
+2. Isi `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET` di `backend/.env` (lihat `.env.example`).
+   Kunci `service_role` hanya untuk backend — jangan dimasukkan ke frontend atau repository.
+3. Di panel Admin → Kendaraan → Tambah/Ubah, pilih file JPG/PNG/WebP (maks 2 MB). Tanpa konfigurasi ini unggah ditolak dengan pesan jelas; URL gambar tetap bisa diisi manual.
+
+## Pengujian
+
+- `cd backend && npm test` menjalankan tes unit; tes integrasi (login, role, booking, idempotency, stok habis, admin) otomatis dilewati bila `TEST_DATABASE_URL` kosong.
+- Menjalankan tes integrasi lokal: buat database kosong, jalankan migrasi + seed ke database itu, lalu
+  `TEST_DATABASE_URL=postgres://user:pass@localhost:5432/rentgo_test npm test`.
+  Jangan arahkan ke database produksi: tes membuat akun/pesanan uji (pesanan dibatalkan setelah tes).
+- Workflow CI menjalankan lint, build, dan seluruh tes backend (termasuk integrasi) dengan PostgreSQL service.

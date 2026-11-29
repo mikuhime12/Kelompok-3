@@ -29,6 +29,8 @@ export function vehicleToApi(row) {
     // kolom numeric dikembalikan pg sebagai string
     rating: row.rating === null ? null : Number(row.rating),
     trips: row.trips,
+    supportsSelf: row.supports_self,
+    supportsDriver: row.supports_driver,
   };
 }
 
@@ -41,6 +43,9 @@ export function locationToApi(row) {
     city: row.city,
     icon: row.icon,
     color: row.color,
+    // [TAMBAHAN BELAJAR] Ubah koordinat Postgres menjadi angka sebelum dikirim sebagai JSON.
+    latitude: row.latitude == null ? null : Number(row.latitude),
+    longitude: row.longitude == null ? null : Number(row.longitude),
   };
 }
 

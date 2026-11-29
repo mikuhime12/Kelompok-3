@@ -1,72 +1,66 @@
 import { useState } from 'react';
-import { ArrowRight, CarFront, KeyRound, Mail, Moon, Sun } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import { ArrowRight, CarFront, KeyRound, Mail, Moon, Sun, X } from 'lucide-react';
+import { apiJson } from '../lib/api';
+import { useModalA11y } from '../hooks/useModalA11y';
 
-export default function LoginScreen({ onLogin, isDarkMode, onToggleDarkMode }) {
-  const [isRegistering, setIsRegistering] = useState(false);
+export default function LoginScreen({ onLogin, onClose, initialMode = 'login', isDarkMode, onToggleDarkMode }) {
+  const [isRegistering, setIsRegistering] = useState(initialMode === 'register');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [isError, setIsError] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const dialogRef = useModalA11y(true, onClose);
 
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (loading) return;
+    setFeedback('');
+    setIsError(false);
+    setLoading(true);
 
-const handleSubmit = async (event) => {
-  event.preventDefault();
-  setFeedback("");
+    const endpoint = isRegistering ? '/api/register' : '/api/login';
+    const payload = isRegistering ? { nama: name, email, password } : { email, password };
 
-  const endpoint = isRegistering
-    ? "/api/register"
-    : "/api/login";
-
-  const payload = isRegistering
-    ? { nama: name, email, password }
-    : { email, password };
-
-  try {
-    const response = await fetch(
-      `http://localhost:3000${endpoint}`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
+    try {
+      const data = await apiJson(endpoint, { method: 'POST', json: payload });
+      if (isRegistering) {
+        setFeedback('Registrasi berhasil. Silakan login.');
+        setIsRegistering(false);
+        setPassword('');
+      } else {
+        onLogin(data.user);
       }
-    );
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      setFeedback(data.message || "Permintaan gagal.");
-      return;
+    } catch (error) {
+      setIsError(true);
+      setFeedback(error.message || 'Permintaan gagal.');
+    } finally {
+      setLoading(false);
     }
-
-    if (isRegistering) {
-      setFeedback("Registrasi berhasil. Silakan login.");
-      setIsRegistering(false);
-      setPassword("");
-    } else {
-      setFeedback("Login berhasil.");
-      onLogin(data.user);
-    }
-  } catch (error) {
-    console.error("Permintaan gagal:", error);
-    setFeedback(
-      "Server tidak dapat dihubungi. Periksa backend Rent-Go."
-    );
-  }
-};
-
+  };
 
   return (
-    <main className="relative min-h-screen bg-[#f4f5ef] p-4 sm:p-8 flex items-center justify-center">
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-title"
+      tabIndex={-1}
+      className="fixed inset-0 z-[60] overflow-y-auto bg-slate-950/55 p-4 sm:p-8 flex items-center justify-center focus:outline-none"
+    >
       <button
         type="button"
         onClick={onToggleDarkMode}
-        className="fixed top-4 right-4 z-10 w-10 h-10 rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm hover:text-purple-700 transition flex items-center justify-center"
+        className="fixed top-4 right-16 z-[70] w-10 h-10 rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm hover:text-purple-700 transition flex items-center justify-center"
         aria-label={isDarkMode ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
         title={isDarkMode ? 'Mode terang' : 'Mode gelap'}
       >
         {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+      </button>
+      <button type="button" onClick={onClose} className="fixed top-4 right-4 z-[70] w-10 h-10 rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm hover:text-slate-900 transition flex items-center justify-center" aria-label="Tutup">
+        <X className="w-4 h-4" />
       </button>
       <div className="w-full max-w-5xl min-h-[620px] grid lg:grid-cols-[1.05fr_0.95fr] bg-white rounded-[2rem] overflow-hidden shadow-2xl shadow-emerald-950/10">
         <section className="relative min-h-[270px] lg:min-h-full bg-[#173c35] text-white p-8 sm:p-12 flex flex-col justify-between overflow-hidden">
@@ -95,7 +89,7 @@ const handleSubmit = async (event) => {
           <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-emerald-800 mb-3">
             {isRegistering ? 'Mulai perjalananmu' : 'Selamat datang'}
           </p>
-          <h2 className="text-3xl font-extrabold text-slate-900 mb-2">
+          <h2 id="auth-title" className="text-3xl font-extrabold text-slate-900 mb-2">
             {isRegistering ? 'Buat akun Rent-Go' : 'Masuk ke Rent-Go'}
           </h2>
           <p className="text-sm text-slate-500 mb-8">
@@ -122,7 +116,7 @@ const handleSubmit = async (event) => {
             <label className="block">
               <span className="block text-xs font-bold text-slate-700 mb-2">Email</span>
               <span className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 h-12 focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-700/10">
-                <Mail className="w-4 h-4 text-slate-400" />
+                <Mail className="w-4 h-4 text-slate-400" aria-hidden="true" />
                 <input
                   type="email"
                   required
@@ -137,7 +131,7 @@ const handleSubmit = async (event) => {
             <label className="block">
               <span className="block text-xs font-bold text-slate-700 mb-2">Kata sandi</span>
               <span className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 h-12 focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-700/10">
-                <KeyRound className="w-4 h-4 text-slate-400" />
+                <KeyRound className="w-4 h-4 text-slate-400" aria-hidden="true" />
                 <input
                   type="password"
                   required
@@ -149,11 +143,12 @@ const handleSubmit = async (event) => {
                 />
               </span>
             </label>
-            <button type="submit" className="w-full h-12 rounded-xl bg-[#173c35] hover:bg-[#20564b] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors">
-              {isRegistering ? 'Daftar' : 'Masuk'} <ArrowRight className="w-4 h-4" />
+            <button type="submit" disabled={loading} className="w-full h-12 rounded-xl bg-[#173c35] hover:bg-[#20564b] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-70 disabled:cursor-not-allowed">
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+              {loading ? 'Memproses…' : isRegistering ? 'Daftar' : 'Masuk'} {!loading && <ArrowRight className="w-4 h-4" />}
             </button>
             {feedback && (
-            <p className="mt-4 text-center text-sm" role="status">
+            <p className={`mt-4 text-center text-sm ${isError ? 'text-red-600 font-semibold' : 'text-emerald-700'}`} role={isError ? 'alert' : 'status'}>
             {feedback}
             </p>)}
           </form>
@@ -169,6 +164,6 @@ const handleSubmit = async (event) => {
           </p>
         </section>
       </div>
-    </main>
+    </div>
   );
 }
