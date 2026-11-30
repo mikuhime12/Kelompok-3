@@ -10,7 +10,8 @@
     "start": "node server.js",
     "migrate": "node-pg-migrate",
     "seed": "node seed.js",
-    "migrate-up" : "node-pg-migrate"
+    "migrate-up": "node-pg-migrate up --envPath .env",
+    "migrate-down": "node-pg-migrate down --envPath .env"
   },
   "keywords": [],
   "author": "",
