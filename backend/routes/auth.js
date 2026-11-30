@@ -30,6 +30,9 @@ router.post("/register", registerLimiter, async (req, res) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     return res.status(400).json({ message: "Format email tidak valid." });
   }
+  if (password.length < 8) {
+    return res.status(400).json({ message: "Password minimal 8 karakter." });
+  }
   if (Buffer.byteLength(password, "utf8") > 72) {
     return res.status(400).json({ message: "Password terlalu panjang." });
   }

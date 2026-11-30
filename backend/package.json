@@ -7,8 +7,8 @@
   "scripts": {
     "dev": "node --watch server.js",
     "test": "node --test test/*.test.js",
-    "start": "node hashing-pw.js",
-    "migrate": "node-pg-migrate ",
+    "start": "node server.js",
+    "migrate": "node-pg-migrate --envPath .env",
     "seed": "node seed.js",
     "migrate-up": "node-pg-migrate up --envPath .env"
   },
@@ -16,8 +16,6 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.119.2",
     "bcrypt": "^6.0.0",
     "connect-pg-simple": "^10.0.0",
     "cors": "^2.8.6",

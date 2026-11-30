@@ -136,6 +136,7 @@ export default function LoginScreen({ onLogin, onClose, initialMode = 'login', i
                   type="password"
                   required
                   autoComplete={isRegistering ? 'new-password' : 'current-password'}
+                  minLength={isRegistering ? 8 : undefined}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder={isRegistering ? 'Buat kata sandi' : 'Masukkan kata sandi'}

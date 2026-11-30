@@ -39,7 +39,7 @@ Foto kendaraan armada berasal dari Wikimedia Commons. Gambar berlisensi CC BY-SA
 ## Menjalankan dengan Supabase (database hosting)
 
 1. Buat project di Supabase, lalu ambil connection string: **Project Settings → Database → Connection string**.
-   Gunakan **Session pooler** (port 5432). Tambahkan `?sslmode=require` di akhir URL untuk migrasi.
+   Gunakan **Session pooler** (port 5432). Tambahkan `?sslmode=no-verify` di akhir URL agar migrasi bisa terhubung lewat SSL.
 2. Salin `backend/.env.example` menjadi `backend/.env`, isi `DATABASE_URL`, `SESSION_SECRET`, dan `FRONTEND_ORIGIN`.
 3. Di folder `backend`: `npm install`, `npm run migrate -- up`, lalu `npm run seed`.
    Migrasi terakhir mengaktifkan Row Level Security agar tabel tidak terbuka lewat API publik Supabase.
