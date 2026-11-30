@@ -284,7 +284,7 @@ Respons `409` jika tidak tersedia. Tampilkan `data.priceBreakdown` di ringkasan 
 
 ### `POST /api/bookings` — buat pemesanan
 
-Header: `Idempotency-Key: <uuid>` agar pengulangan tidak membuat booking ganda.
+Wajib login; kirim cookie sesi hasil login. Jika belum login, frontend meminta pengguna masuk atau mendaftar sebelum membuka formulir pemesanan, dan API mengembalikan `401`. Header `Idempotency-Key: <uuid>` mencegah pengulangan membuat booking ganda.
 
 Request:
 

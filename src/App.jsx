@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import Navbar from './components/Navbar';
 import LoginScreen from './components/LoginScreen';
 import Hero from './components/Hero';
@@ -13,6 +13,7 @@ import { apiFetch } from './lib/api';
 
 export default function App() {
   const [user, setUser] = useState(null);
+  const [isAuthLoading, setIsAuthLoading] = useState(true);
   const isLoggedIn = Boolean(user);
   const [authMode, setAuthMode] = useState(null);
   const [isDarkMode, setIsDarkMode] = useState(() => {
@@ -27,6 +28,9 @@ export default function App() {
   
   // Modals state
   const [selectedVehicleForBooking, setSelectedVehicleForBooking] = useState(null);
+  const [pendingBookingVehicle, setPendingBookingVehicle] = useState(null);
+  const pendingVehicleDuringAuthCheck = useRef(null);
+  const authCheckResolved = useRef(false);
   const [activeLocation, setActiveLocation] = useState('Jakarta');
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [bookingHistory, setBookingHistory] = useState(() => {
@@ -61,10 +65,34 @@ export default function App() {
     apiFetch('/api/me')
       .then(async (response) => (response.ok ? response.json() : null))
       .then((data) => {
-        if (!cancelled) setUser(data?.user ?? null);
+        if (!cancelled && !authCheckResolved.current) {
+          authCheckResolved.current = true;
+          const authenticatedUser = data?.user ?? null;
+          setUser(authenticatedUser);
+          setIsAuthLoading(false);
+          if (pendingVehicleDuringAuthCheck.current) {
+            const pendingVehicle = pendingVehicleDuringAuthCheck.current;
+            pendingVehicleDuringAuthCheck.current = null;
+            if (authenticatedUser) {
+              setSelectedVehicleForBooking(pendingVehicle);
+            } else {
+              setPendingBookingVehicle(pendingVehicle);
+              setAuthMode('login');
+            }
+          }
+        }
       })
       .catch(() => {
-        if (!cancelled) setUser(null);
+        if (!cancelled && !authCheckResolved.current) {
+          authCheckResolved.current = true;
+          setUser(null);
+          setIsAuthLoading(false);
+          if (pendingVehicleDuringAuthCheck.current) {
+            setPendingBookingVehicle(pendingVehicleDuringAuthCheck.current);
+            pendingVehicleDuringAuthCheck.current = null;
+            setAuthMode('login');
+          }
+        }
       });
     return () => {
       cancelled = true;
@@ -78,7 +106,21 @@ export default function App() {
       // Clear the local UI even if the API is temporarily unreachable.
     }
     setUser(null);
+    setSelectedVehicleForBooking(null);
     setIsHistoryOpen(false);
+  };
+
+  const handleSelectVehicle = (vehicle) => {
+    if (isAuthLoading) {
+      pendingVehicleDuringAuthCheck.current = vehicle;
+      return;
+    }
+    if (!user) {
+      setPendingBookingVehicle(vehicle);
+      setAuthMode('login');
+      return;
+    }
+    setSelectedVehicleForBooking(vehicle);
   };
 
   // Filter vehicles based on active category, vehicle type tab, and search query
@@ -201,7 +243,7 @@ export default function App() {
             }
             setActiveCategory(category);
           }}
-          onSelectVehicle={(car) => setSelectedVehicleForBooking(car)}
+          onSelectVehicle={handleSelectVehicle}
         />
 
         {/* Location Hubs */}
@@ -235,10 +277,22 @@ export default function App() {
           key={authMode}
           initialMode={authMode}
           onLogin={(authenticatedUser) => {
+            authCheckResolved.current = true;
+            setIsAuthLoading(false);
             setUser(authenticatedUser);
             setAuthMode(null);
+            const vehicleToBook = pendingBookingVehicle ?? pendingVehicleDuringAuthCheck.current;
+            pendingVehicleDuringAuthCheck.current = null;
+            setPendingBookingVehicle(null);
+            if (vehicleToBook) {
+              setSelectedVehicleForBooking(vehicleToBook);
+            }
           }}
-          onClose={() => setAuthMode(null)}
+          onClose={() => {
+            setAuthMode(null);
+            setPendingBookingVehicle(null);
+            pendingVehicleDuringAuthCheck.current = null;
+          }}
           isDarkMode={isDarkMode}
           onToggleDarkMode={toggleDarkMode}
         />

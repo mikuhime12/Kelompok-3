@@ -2,7 +2,7 @@ import { Router } from "express";
 import crypto from "node:crypto";
 import pool from "../db.js";
 import { ApiError, notFound, sendData, sendList, validationError } from "../lib/http.js";
-import { requireRole } from "../middleware/auth.js";
+import { requireAuth, requireRole } from "../middleware/auth.js";
 import { bookingToApi, toWib } from "../lib/mappers.js";
 import {
   CANCEL_FREE_HOURS,
@@ -153,7 +153,7 @@ function replayOrConflict(existing, input, customer) {
   return bookingToApi(existing, { includeToken: true });
 }
 
-router.post("/", async (req, res) => {
+router.post("/", requireAuth, async (req, res) => {
   const core = parseBookingCore(req.body);
   const cust = parseCustomer(req.body);
   const details = [...core.details, ...cust.details];

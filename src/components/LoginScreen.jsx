@@ -89,7 +89,7 @@ const handleSubmit = async (event) => {
           <div className="relative max-w-md py-10 lg:py-0">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#d5f36a] mb-4">Rental mobil & motor</p>
             <h1 className="text-4xl sm:text-5xl font-extrabold leading-tight mb-4">Perjalananmu, pilih kendaraanmu.</h1>
-            <p className="text-sm text-white/75 leading-relaxed">Temukan kendaraan yang pas untuk jalan hari ini. Masuk untuk melihat armada dan mulai menyewa.</p>
+            <p className="text-sm text-white/75 leading-relaxed">Lihat armada kapan saja. Masuk atau daftar untuk melanjutkan pemesanan kendaraan.</p>
           </div>
           <p className="relative text-xs text-white/55">© 2026 Rent-Go</p>
         </section>
@@ -105,7 +105,7 @@ const handleSubmit = async (event) => {
           <p className="text-sm text-slate-500 mb-8">
             {isRegistering
               ? 'Daftar untuk mulai menggunakan layanan rental kendaraan.'
-              : 'Masuk untuk melanjutkan ke layanan rental kendaraan.'}
+              : 'Masuk untuk melanjutkan pemesanan kendaraan, atau daftar jika belum memiliki akun.'}
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-5">

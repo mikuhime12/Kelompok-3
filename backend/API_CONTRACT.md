@@ -704,7 +704,7 @@ Query wajib: `cityId`, `pickupAt`, `returnAt`; opsional `rentalType`. Respons `2
 
 ## Pemesanan (RANCANGAN)
 
-Menggantikan simulasi di `../src/components/BookingModal.jsx`. Saat ini login tidak wajib untuk pemesanan; backend boleh membuat booking tamu.
+Menggantikan simulasi di `../src/components/BookingModal.jsx`. Daftar armada dan quote dapat dilihat tanpa login, tetapi pengguna harus masuk untuk membuka formulir pemesanan. Endpoint pembuatan booking juga mewajibkan sesi login; booking tamu tidak diizinkan.
 
 ### `POST /api/bookings/quote`
 
@@ -745,7 +745,7 @@ Respons `409` jika unit tidak tersedia. Quote berumur pendek; harga final dihitu
 
 ### `POST /api/bookings`
 
-Buat permintaan pemesanan. Gunakan header `Idempotency-Key` agar pengulangan permintaan tidak membuat booking ganda.
+Buat permintaan pemesanan dengan cookie sesi login yang valid. Tanpa sesi, respons `401 UNAUTHENTICATED`. Gunakan header `Idempotency-Key` agar pengulangan permintaan tidak membuat booking ganda.
 
 Request:
 
