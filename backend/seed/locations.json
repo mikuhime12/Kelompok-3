@@ -1,0 +1,62 @@
+[
+  {
+    "id": "jakarta",
+    "code": "Jakarta",
+    "name": "Area pusat kota",
+    "status": "24 Jam Ready",
+    "city": "Jakarta",
+    "latitude": -6.2088,
+    "longitude": 106.8456,
+    "icon": "building",
+    "color": "teal",
+    "sort_order": 1
+  },
+  {
+    "id": "dps",
+    "code": "Bali",
+    "name": "Kuta dan Denpasar",
+    "status": "24 Jam Ready",
+    "city": "Bali",
+    "latitude": -8.6705,
+    "longitude": 115.2126,
+    "icon": "palmtree",
+    "color": "purple",
+    "sort_order": 2
+  },
+  {
+    "id": "sub",
+    "code": "Surabaya",
+    "name": "Area pusat kota",
+    "status": "06.00-23.00",
+    "city": "Surabaya",
+    "latitude": -7.2575,
+    "longitude": 112.7521,
+    "icon": "building",
+    "color": "blue",
+    "sort_order": 3
+  },
+  {
+    "id": "yia",
+    "code": "Yogyakarta",
+    "name": "Malioboro dan sekitarnya",
+    "status": "24 Jam Ready",
+    "city": "Yogyakarta",
+    "latitude": -7.7956,
+    "longitude": 110.3695,
+    "icon": "landmark",
+    "color": "indigo",
+    "sort_order": 4
+  },
+  {
+    "id": "bdo",
+    "code": "Bandung",
+    "name": "Area pusat kota",
+    "status": "24 Jam Ready",
+    "city": "Bandung",
+    "latitude": -6.9175,
+    "longitude": 107.6191,
+    "icon": "train",
+    "color": "purple",
+    "sort_order": 5
+  }
+]
