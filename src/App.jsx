@@ -104,6 +104,14 @@ export default function App() {
   const fleet = useApi(vehiclesPath);
   const vehicles = fleet.data ?? [];
 
+  // Keep the selected city in sync with active locations returned by the API.
+  // A stale default city ID makes GET /api/vehicles return LOCATION_NOT_FOUND.
+  useEffect(() => {
+    if (locationData?.length && !locationData.some((location) => location.id === cityId)) {
+      setCityId(locationData[0].id);
+    }
+  }, [locationData, cityId]);
+
   const handleBookingSearch = (searchData) => {
     setSelectedVehicleType(searchData.vehicleType);
     if (searchData.vehicleType === 'motor') {
@@ -245,6 +253,7 @@ export default function App() {
           onClose={() => setIsAdminOpen(false)}
           user={user}
           locations={locations}
+          onVehicleChanged={fleet.reload}
         />
       )}
 

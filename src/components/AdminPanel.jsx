@@ -223,7 +223,7 @@ function VehicleForm({ initial, locations, onSaved, onCancel }) {
   );
 }
 
-function Vehicles({ locations }) {
+function Vehicles({ locations, onVehicleChanged }) {
   const { data, loading, error, reload } = useApi('/api/admin/vehicles');
   const [editing, setEditing] = useState(null); // null | 'new' | vehicle
   const [actionError, setActionError] = useState(null);
@@ -234,6 +234,7 @@ function Vehicles({ locations }) {
       if (v.active) await apiJson(`/api/admin/vehicles/${encodeURIComponent(v.id)}`, { method: 'DELETE' });
       else await apiJson(`/api/admin/vehicles/${encodeURIComponent(v.id)}`, { method: 'PATCH', json: { active: true } });
       reload();
+      onVehicleChanged?.();
     } catch (err) {
       setActionError(err);
     }
@@ -248,7 +249,7 @@ function Vehicles({ locations }) {
             initial={editing === 'new' ? null : editing}
             locations={locations}
             onCancel={() => setEditing(null)}
-            onSaved={() => { setEditing(null); reload(); }}
+            onSaved={() => { setEditing(null); reload(); onVehicleChanged?.(); }}
           />
         ) : (
           <button type="button" onClick={() => setEditing('new')} className="inline-flex items-center gap-1.5 bg-purple-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl">
@@ -370,7 +371,7 @@ function Users({ currentUserId }) {
   );
 }
 
-export default function AdminPanel({ isOpen, onClose, user, locations }) {
+export default function AdminPanel({ isOpen, onClose, user, locations, onVehicleChanged }) {
   const titleId = useId();
   const dialogRef = useModalA11y(isOpen, onClose);
   const [tab, setTab] = useState('ringkasan');
@@ -391,7 +392,7 @@ export default function AdminPanel({ isOpen, onClose, user, locations }) {
         </div>
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="overflow-y-auto p-5 sm:p-7">
           {tab === 'ringkasan' && <Overview />}
-          {tab === 'kendaraan' && <Vehicles locations={locations} />}
+          {tab === 'kendaraan' && <Vehicles locations={locations} onVehicleChanged={onVehicleChanged} />}
           {tab === 'pemesanan' && <Bookings />}
           {tab === 'pengguna' && <Users currentUserId={user?.id} />}
         </div>
