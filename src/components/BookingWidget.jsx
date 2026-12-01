@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { 
   MapPin, 
   Calendar, 
@@ -8,37 +8,51 @@ import {
   Search,
   ChevronDown
 } from 'lucide-react';
+import { defaultRange, nowWibInput, validateRange } from '../lib/datetime';
 
-export default function BookingWidget({ 
-  onSearch, 
-  selectedVehicleType, 
+export default function BookingWidget({
+  onSearch,
+  locations = [],
+  locationsNotice = '',
+  cityId,
+  onCityChange,
+  initialRange,
+  selectedVehicleType,
   setSelectedVehicleType,
   rentalType,
-  setRentalType 
+  setRentalType
 }) {
-  const [location, setLocation] = useState('Jakarta');
-  const [pickupDate, setPickupDate] = useState('Kamis, 09:00 WIB');
-  const [returnDate, setReturnDate] = useState('Senin, 09:00 WIB (3 Hari)');
+  const uid = useId();
+  const [range] = useState(() => initialRange ?? defaultRange());
+  const [pickupAt, setPickupAt] = useState(range.pickupAt);
+  const [returnAt, setReturnAt] = useState(range.returnAt);
+  const [error, setError] = useState('');
 
-  const locations = [
-    'Jakarta',
-    'Bali',
-    'Surabaya',
-    'Yogyakarta',
-    'Bandung'
-  ];
+  const handlePickupChange = (value) => {
+    setPickupAt(value);
+    setError('');
+    // Jaga agar waktu kembali selalu setelah waktu ambil.
+    if (value && returnAt && returnAt <= value) {
+      const next = new Date(new Date(`${value}:00+07:00`).getTime() + 86_400_000 + 7 * 3600 * 1000);
+      setReturnAt(next.toISOString().slice(0, 16));
+    }
+  };
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    if (onSearch) {
-      onSearch({
-        location,
-        rentalType,
-        vehicleType: selectedVehicleType,
-        pickupDate,
-        returnDate
-      });
+    const message = validateRange(pickupAt, returnAt);
+    if (message) {
+      setError(message);
+      return;
     }
+    setError('');
+    onSearch?.({
+      cityId,
+      rentalType,
+      vehicleType: selectedVehicleType,
+      pickupAt,
+      returnAt
+    });
     const fleetSection = document.getElementById('armada');
     if (fleetSection) {
       fleetSection.scrollIntoView({ behavior: 'smooth' });
@@ -118,19 +132,20 @@ export default function BookingWidget({
             
             {/* Rental city */}
             <div className="bg-slate-50/70 hover:bg-slate-50 border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 transition group focus-within:ring-2 focus-within:ring-purple-500/20 focus-within:border-purple-300">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+              <label htmlFor={`${uid}-city`} className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
                 KOTA RENTAL
               </label>
               <div className="relative flex items-center">
                 <MapPin className="w-4 h-4 text-purple-600 mr-2 flex-shrink-0" />
                 <select
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
+                  id={`${uid}-city`}
+                  value={cityId}
+                  onChange={(e) => onCityChange?.(e.target.value)}
                   className="w-full bg-transparent text-xs sm:text-sm font-bold text-slate-800 focus:outline-none cursor-pointer pr-5 appearance-none truncate"
                 >
                   {locations.map((loc) => (
-                    <option key={loc} value={loc} className="text-slate-900 font-normal">
-                      {loc}
+                    <option key={loc.id} value={loc.id} className="text-slate-900 font-normal">
+                      {loc.city}
                     </option>
                   ))}
                 </select>
@@ -140,34 +155,44 @@ export default function BookingWidget({
 
             {/* Input 2: Tanggal & Jam Ambil */}
             <div className="bg-slate-50/70 hover:bg-slate-50 border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 transition group focus-within:ring-2 focus-within:ring-purple-500/20 focus-within:border-purple-300">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                TANGGAL & JAM AMBIL
+              <label htmlFor={`${uid}-pickup`} className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                TANGGAL & JAM AMBIL (WIB)
               </label>
               <div className="flex items-center">
                 <Calendar className="w-4 h-4 text-purple-600 mr-2 flex-shrink-0" />
                 <input
-                  type="text"
-                  value={pickupDate}
-                  onChange={(e) => setPickupDate(e.target.value)}
-                  className="w-full bg-transparent text-xs sm:text-sm font-bold text-slate-800 focus:outline-none cursor-text truncate"
-                  placeholder="Kamis, 09:00 WIB"
+                  id={`${uid}-pickup`}
+                  type="datetime-local"
+                  required
+                  step={900}
+                  min={nowWibInput()}
+                  value={pickupAt}
+                  onChange={(e) => handlePickupChange(e.target.value)}
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? `${uid}-error` : undefined}
+                  className="w-full bg-transparent text-xs sm:text-sm font-bold text-slate-800 focus:outline-none cursor-pointer"
                 />
               </div>
             </div>
 
             {/* Input 3: Tanggal & Jam Kembali */}
             <div className="bg-slate-50/70 hover:bg-slate-50 border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 transition group focus-within:ring-2 focus-within:ring-purple-500/20 focus-within:border-purple-300">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                TANGGAL & JAM KEMBALI
+              <label htmlFor={`${uid}-return`} className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                TANGGAL & JAM KEMBALI (WIB)
               </label>
               <div className="flex items-center">
                 <Calendar className="w-4 h-4 text-purple-600 mr-2 flex-shrink-0" />
                 <input
-                  type="text"
-                  value={returnDate}
-                  onChange={(e) => setReturnDate(e.target.value)}
-                  className="w-full bg-transparent text-xs sm:text-sm font-bold text-slate-800 focus:outline-none cursor-text truncate"
-                  placeholder="Senin, 09:00 WIB (3 Hari)"
+                  id={`${uid}-return`}
+                  type="datetime-local"
+                  required
+                  step={900}
+                  min={pickupAt || nowWibInput()}
+                  value={returnAt}
+                  onChange={(e) => { setReturnAt(e.target.value); setError(''); }}
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? `${uid}-error` : undefined}
+                  className="w-full bg-transparent text-xs sm:text-sm font-bold text-slate-800 focus:outline-none cursor-pointer"
                 />
               </div>
             </div>
@@ -184,6 +209,14 @@ export default function BookingWidget({
             </div>
 
           </div>
+          {locationsNotice && (
+            <p role="status" className="mt-3 text-xs text-slate-500">{locationsNotice}</p>
+          )}
+          {error && (
+            <p id={`${uid}-error`} role="alert" className="mt-3 text-xs font-semibold text-red-600">
+              {error}
+            </p>
+          )}
         </form>
 
         {/* Bottom Status / Guarantee Line */}

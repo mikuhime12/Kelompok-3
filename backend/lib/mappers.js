@@ -29,6 +29,8 @@ export function vehicleToApi(row) {
     // kolom numeric dikembalikan pg sebagai string
     rating: row.rating === null ? null : Number(row.rating),
     trips: row.trips,
+    supportsSelf: row.supports_self,
+    supportsDriver: row.supports_driver,
   };
 }
 

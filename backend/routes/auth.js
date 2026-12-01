@@ -2,6 +2,7 @@ import { Router } from "express";
 import bcrypt from "bcrypt";
 import pool from "../db.js";
 import { requireAuth } from "../middleware/auth.js";
+import { loginLimiter, registerLimiter } from "../lib/rateLimit.js";
 
 const router = Router();
 const publicUser = ({ id, nama, email, role }) => ({ id, nama, email, role });
@@ -12,7 +13,7 @@ function regenerateSession(req) {
   });
 }
 
-router.post("/register", async (req, res) => {
+router.post("/register", registerLimiter, async (req, res) => {
   const { nama, email, password } = req.body ?? {};
   if (
     typeof nama !== "string" || typeof email !== "string" || typeof password !== "string" ||
@@ -28,6 +29,9 @@ router.post("/register", async (req, res) => {
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     return res.status(400).json({ message: "Format email tidak valid." });
+  }
+  if (password.length < 8) {
+    return res.status(400).json({ message: "Password minimal 8 karakter." });
   }
   if (Buffer.byteLength(password, "utf8") > 72) {
     return res.status(400).json({ message: "Password terlalu panjang." });
@@ -50,7 +54,7 @@ router.post("/register", async (req, res) => {
   }
 });
 
-router.post("/login", async (req, res) => {
+router.post("/login", loginLimiter, async (req, res) => {
   const { email, password } = req.body ?? {};
   if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password) {
     return res.status(400).json({ message: "Email dan password wajib diisi." });

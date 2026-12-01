@@ -1,17 +1,30 @@
-import { useState } from 'react';
-import { Headphones, Menu, X, LogOut, CarFront, History, Moon, Sun } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Headphones, Menu, X, LogOut, CarFront, History, Moon, Sun, LayoutDashboard, ClipboardList } from 'lucide-react';
 
 export default function Navbar({
   onSelectCategory,
   onLogout,
   onOpenHistory,
   onOpenAuth,
+  onOpenAdmin,
+  onOpenLookup,
+  isAdmin = false,
   isLoggedIn = false,
   historyCount = 0,
   isDarkMode,
   onToggleDarkMode,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Escape menutup menu mobile.
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    const onKey = (event) => {
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [mobileMenuOpen]);
 
   return (
     <header className="sticky top-0 z-50 bg-[#faf9fe]/90 backdrop-blur-md border-b border-purple-100/60 transition-all">
@@ -80,6 +93,22 @@ export default function Navbar({
             >
               {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
+            <button
+              type="button"
+              onClick={onOpenLookup}
+              className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-purple-700 transition"
+            >
+              <ClipboardList className="w-3.5 h-3.5 text-purple-600" />
+              <span>Cek Pesanan</span>
+            </button>
+            {isAdmin && <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="flex items-center gap-1.5 text-xs font-bold text-purple-700 hover:text-purple-900 transition"
+            >
+              <LayoutDashboard className="w-3.5 h-3.5" />
+              <span>Admin</span>
+            </button>}
             {isLoggedIn ? <button
               type="button"
               onClick={onOpenHistory}
@@ -127,7 +156,9 @@ export default function Navbar({
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-              aria-label="Toggle menu"
+              aria-label={mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-menu"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
@@ -136,7 +167,7 @@ export default function Navbar({
 
         {/* Mobile Dropdown Menu */}
         {mobileMenuOpen && (
-          <div className="lg:hidden py-4 border-t border-purple-100/80 space-y-3 bg-white/95 backdrop-blur-lg rounded-b-2xl px-4 shadow-xl">
+          <div id="mobile-menu" className="lg:hidden py-4 border-t border-purple-100/80 space-y-3 bg-white/95 backdrop-blur-lg rounded-b-2xl px-4 shadow-xl">
             <a
               href="#armada"
               onClick={() => {
@@ -183,6 +214,22 @@ export default function Navbar({
                   <Headphones className="w-3.5 h-3.5 text-purple-600" />
                   <span>Bantuan</span>
                 </a>
+                <button
+                  type="button"
+                  onClick={() => { setMobileMenuOpen(false); onOpenLookup(); }}
+                  className="flex items-center gap-1.5 text-xs font-semibold text-slate-600"
+                >
+                  <ClipboardList className="w-3.5 h-3.5 text-purple-600" />
+                  <span>Cek Pesanan</span>
+                </button>
+                {isAdmin && <button
+                  type="button"
+                  onClick={() => { setMobileMenuOpen(false); onOpenAdmin(); }}
+                  className="flex items-center gap-1.5 text-xs font-bold text-purple-700"
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5" />
+                  <span>Admin</span>
+                </button>}
                 {isLoggedIn && <button
                   type="button"
                   onClick={() => {
