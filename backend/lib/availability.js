@@ -1,11 +1,14 @@
 import { ApiError, notFound, validationError } from "./http.js";
+import { ACTIVE_STATUSES_SQL } from "./bookingStatus.js";
 
 /**
  * Cek ketersediaan satu kendaraan di satu hub pada rentang waktu.
- * Tersedia bila jumlah lock aktif yang tumpang tindih < stock hub tersebut.
+ * Tersedia bila jumlah booking aktif yang tumpang tindih < stock hub tersebut.
  * Dengan { lock: true } baris vehicle_locations di-lock (FOR UPDATE) sehingga
  * dua transaksi yang memesan unit sama diserialkan -> tidak ada double booking.
- * `db` boleh pool atau client transaksi.
+ * Lock dan penghitungan sengaja dua query terpisah: pada READ COMMITTED, query
+ * kedua memakai snapshot baru sehingga booking yang di-commit selama menunggu lock
+ * ikut terhitung. `db` boleh pool atau client transaksi.
  */
 export async function checkAvailability(
   db,
@@ -16,21 +19,23 @@ export async function checkAvailability(
   { lock = false } = {}
 ) {
   const { rows } = await db.query(
-    `SELECT vl.stock,
-            (SELECT COUNT(*)::int
-               FROM vehicle_availability_locks l
-              WHERE l.vehicle_id = vl.vehicle_id
-                AND l.location_id = vl.location_id
-                AND l.status = 'active'
-                AND l.pickup_at < $4
-                AND l.return_at > $3) AS booked
-       FROM vehicle_locations vl
-      WHERE vl.vehicle_id = $1 AND vl.location_id = $2
-      ${lock ? "FOR UPDATE OF vl" : ""}`,
-    [vehicleDbId, locationId, pickupAt.toISOString(), returnAt.toISOString()]
+    `SELECT stock FROM vehicle_locations
+      WHERE vehicle_id = $1 AND location_id = $2
+      ${lock ? "FOR UPDATE" : ""}`,
+    [vehicleDbId, locationId]
   );
   if (rows.length === 0) return false; // kendaraan tidak ada di hub ini
-  return rows[0].stock > rows[0].booked;
+
+  const booked = await db.query(
+    `SELECT COUNT(*)::int AS booked
+       FROM bookings
+      WHERE vehicle_id = $1 AND location_id = $2
+        AND status IN (${ACTIVE_STATUSES_SQL})
+        AND pickup_at < $4
+        AND return_at > $3`,
+    [vehicleDbId, locationId, pickupAt.toISOString(), returnAt.toISOString()]
+  );
+  return rows[0].stock > booked.rows[0].booked;
 }
 
 export async function findActiveVehicle(db, slug) {
