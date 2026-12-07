@@ -47,7 +47,7 @@ Dibuat oleh migrasi `migrations/1792986649542_Tambah-table-daftar-akun.js`:
 | `id` | serial (auto) | Primary key |
 | `nama` | varchar(100) | Nama lengkap, wajib (`NOT NULL`) |
 | `email` | varchar(100) | Unik, wajib (`UNIQUE`, `NOT NULL`) |
-| `pw` | varchar(100) | Hash bcrypt, wajib (tidak pernah dikembalikan ke klien) |
+| `password_hash` | varchar(100) | Hash bcrypt, wajib (tidak pernah dikembalikan ke klien). Sebelumnya bernama `pw` |
 
 #### Perluasan yang disarankan
 
@@ -55,12 +55,10 @@ Tabel di atas hanya menyimpan data login dasar. Untuk mendukung role admin, prof
 
 | Kolom | Tipe DB | Keterangan |
 |---|---|---|
-| `role` | varchar(20) | `customer` (default) atau `admin`. Mengendalikan akses [endpoint admin](#endpoint-admin-rancangan). |
+| `role` | varchar(20) | `client` (default), `perental`, atau `admin`. Mengendalikan akses [endpoint admin](#endpoint-admin-rancangan). |
 | `phone` | varchar(20) | Nomor telepon E.164, opsional |
 | `created_at` | timestamptz | Default `now()` |
 | `updated_at` | timestamptz | Diperbarui saat akun diubah |
-| `token_version` | integer | Default `0`. Naikkan saat ganti/reset password untuk membatalkan semua token lama (lihat [JWT](#autentikasi-jwt-dan-hashing-password-rancangan)) |
-| `password_changed_at` | timestamptz | Waktu terakhir password diubah |
 
 ### `vehicles`
 
@@ -163,36 +161,9 @@ Status booking: `pending_confirmation`, `confirmed`, `ongoing`, `completed`, `ca
 
 Indeks: biasa pada `(status)`, `(vehicle_id, pickup_at, return_at)`, `(account_id)`, `(location_id)`.
 
-### `vehicle_availability_locks`
+### ~~`vehicle_availability_locks`~~ (DIHAPUS)
 
-Penguncian rentang waktu untuk mencegah double booking. Tiap baris aktif merepresentasikan satu unit kendaraan yang dipesan pada rentang tertentu di satu hub. Memakai constraint eksklusi GiST pada `tstzrange` agar dua lock aktif tidak boleh tumpang tindih untuk kendaraan + hub yang sama.
-
-| Kolom | Tipe DB | Keterangan |
-|---|---|---|
-| `id` | serial (auto) | Primary key |
-| `vehicle_id` | integer | FK → `vehicles(id)`, `ON DELETE CASCADE` |
-| `location_id` | varchar(20) | FK → `locations(id)`. Hub tempat unit dipesan |
-| `booking_id` | uuid | FK → `bookings(id)`, `ON DELETE CASCADE` |
-| `pickup_at` | timestamptz | Wajib |
-| `return_at` | timestamptz | Wajib |
-| `status` | varchar(20) | `active` (mengunci) atau `released` (dilepas). Default `active` |
-| `created_at` | timestamptz | Default `now()` |
-
-Constraint eksklusi (mencegah overlap untuk lock aktif pada kendaraan + hub yang sama):
-
-```sql
-CREATE EXTENSION IF NOT EXISTS btree_gist;
-
-ALTER TABLE vehicle_availability_locks
-  ADD CONSTRAINT no_overlap_active_locks
-  EXCLUDE USING gist (
-    vehicle_id WITH =,
-    location_id WITH =,
-    tstzrange(pickup_at, return_at, '[)') WITH &&
-  ) WHERE (status = 'active');
-```
-
-> Catatan: ekstensi `btree_gist` wajib karena `vehicle_id` dan `location_id` adalah kolom skalar yang ikut diperbandingkan dalam constraint GiST. Saat membatalkan/menyelesaikan booking, set `status = 'released'` agar lock tidak lagi memblokir rentang lain. Jika satu hub punya banyak unit (`stock > 1` pada `vehicle_locations`), batasi jumlah lock `active` tumpang tindih ≤ `stock` via pengecekan aplikasi atau trigger agar tidak melebihi unit fisik yang tersedia.
+Tabel ini dihapus oleh migrasi `1797000000000_revisi-struktur-relasi.js`. Relasinya 1:1 dengan `bookings` dan seluruh isinya dapat diturunkan dari `bookings`, sehingga tabel terpisah hanya menambah risiko data tidak sinkron. Ketersediaan kini dihitung dari `bookings` berstatus `pending_confirmation`, `confirmed`, atau `ongoing` yang rentang waktunya tumpang tindih; jumlahnya dibatasi `vehicle_locations.stock` di dalam transaksi (baris `vehicle_locations` di-lock `FOR UPDATE`). Partial index `bookings_active_availability_idx` mempercepat pengecekan ini.
 
 ### `admin_audit_log`
 
@@ -232,20 +203,15 @@ Indeks: biasa pada `(account_id)`, `(expires_at)`; `jti` sudah PK.
 
 ### Ringkasan relasi
 
+Lihat `backend/DATABASE.md` untuk ERD lengkap.
+
 ```text
-daftar_akun (id) ──┬──< bookings.account_id
-                   ├──< admin_audit_log.actor_id
-                   └──< refresh_tokens.account_id
+daftar_akun (id) ──┬──< bookings.account_id          (1:N, SET NULL; NULL = booking tamu)
+                   └──< vehicles.owner_id            (1:N, SET NULL; pemilik kendaraan / perental)
 
-vehicles (id) ──┬──< vehicle_locations.vehicle_id
-                ├──< bookings.vehicle_id
-                └──< vehicle_availability_locks.vehicle_id
+vehicles (id)  ──< vehicle_locations.vehicle_id  >── locations (id)      (N:M, atribut: stock)
 
-locations (id) ──┬──< vehicle_locations.location_id
-                 ├──< bookings.location_id
-                 └──< vehicle_availability_locks.location_id
-
-bookings (id) ──< vehicle_availability_locks.booking_id
+vehicle_locations (vehicle_id, location_id) ──< bookings (vehicle_id, location_id)   (1:N, FK komposit)
 ```
 
 ## Bentuk respons
@@ -492,9 +458,9 @@ Endpoint `/api/register` dan `/api/login` sudah jalan; password sudah di-hash bc
 | Algoritma | `bcrypt` (sudah dipakai `/api/register`) |
 | Cost factor | 10 rounds (sama dengan implementasi saat ini) |
 | Verifikasi | `bcrypt.compare(plain, hash)` saat login; jangan bandingkan string plain |
-| Penyimpanan | Hanya hash di kolom `daftar_akun.pw`; tidak pernah dikembalikan ke klien; tidak dicatat ke log |
+| Penyimpanan | Hanya hash di kolom `daftar_akun.password_hash`; tidak pernah dikembalikan ke klien; tidak dicatat ke log |
 | Input password | Panjang 8–72 byte (min 8 kekuatan, max 72 batas input bcrypt). Disarankan mengandung huruf dan angka |
-| Ganti password | Endpoint `POST /api/auth/password` (butuh access token). Hash ulang dengan bcrypt 10, perbarui `daftar_akun.pw`, naikkan `token_version`, isi `password_changed_at`, cabut semua `refresh_tokens` akun |
+| Ganti password | Endpoint `POST /api/auth/password` (butuh access token). Hash ulang dengan bcrypt 10, perbarui `daftar_akun.password_hash`, naikkan `token_version`, isi `password_changed_at`, cabut semua `refresh_tokens` akun |
 | Reset password | `POST /api/auth/password/reset` mengirim email berisi token reset. Token disimpan **hashed** + kedaluwarsa pendek (mis. 30 menit) + sekali pakai. `POST /api/auth/password/reset/confirm` untuk menetapkan password baru |
 
 ### JWT (JSON Web Token)
@@ -592,7 +558,7 @@ Header access token wajib. Request:
 { "currentPassword": "rahasia123", "newPassword": "rahasiaBaru123" }
 ```
 
-Verifikasi `currentPassword` via `bcrypt.compare`; hash `newPassword` (bcrypt 10); perbarui `daftar_akun.pw`, naikkan `token_version`, isi `password_changed_at`, cabut semua `refresh_tokens` akun. Respons `200` `{ "message": "Password berhasil diubah." }`. `401` jika `currentPassword` salah; `422` jika `newPassword` tidak memenuhi aturan panjang.
+Verifikasi `currentPassword` via `bcrypt.compare`; hash `newPassword` (bcrypt 10); perbarui `daftar_akun.password_hash`, naikkan `token_version`, isi `password_changed_at`, cabut semua `refresh_tokens` akun. Respons `200` `{ "message": "Password berhasil diubah." }`. `401` jika `currentPassword` salah; `422` jika `newPassword` tidak memenuhi aturan panjang.
 
 #### `POST /api/auth/password/reset` (minta reset)
 
