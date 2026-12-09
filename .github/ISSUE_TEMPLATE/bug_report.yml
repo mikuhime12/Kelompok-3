@@ -1,0 +1,64 @@
+name: "Laporan Bug"
+description: "Laporkan sesuatu yang tidak bekerja sebagaimana mestinya di SRK (Rent-Go)"
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih sudah melapor. Isi selengkap mungkin agar bug cepat direproduksi dan diperbaiki.
+  - type: textarea
+    id: deskripsi
+    attributes:
+      label: "Deskripsi bug"
+      description: "Jelaskan masalahnya dengan singkat dan jelas."
+      placeholder: "Contoh: Panel admin tampil kecil dan menimpa halaman client."
+    validations:
+      required: true
+  - type: textarea
+    id: reproduksi
+    attributes:
+      label: "Langkah reproduksi"
+      description: "Langkah demi langkah sampai bug muncul."
+      placeholder: |
+        1. Buka halaman ...
+        2. Klik ...
+        3. Bug muncul
+    validations:
+      required: true
+  - type: textarea
+    id: diharapkan
+    attributes:
+      label: "Hasil yang diharapkan"
+    validations:
+      required: true
+  - type: textarea
+    id: sebenarnya
+    attributes:
+      label: "Hasil yang sebenarnya terjadi"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Area yang terdampak"
+      options:
+        - Frontend (src/)
+        - Backend (backend/)
+        - Database / migrasi
+        - Admin panel
+        - Autentikasi (login/register)
+        - Lokasi & peta
+        - Lainnya
+    validations:
+      required: true
+  - type: textarea
+    id: lingkungan
+    attributes:
+      label: "Lingkungan"
+      description: "Browser, perangkat, dan URL/halaman tempat bug terjadi."
+  - type: textarea
+    id: tambahan
+    attributes:
+      label: "Info tambahan / screenshot"
+      description: "Tautan screenshot atau catatan lain bila ada."
