@@ -1,0 +1,47 @@
+name: "Permintaan Fitur"
+description: "Usulkan fitur baru atau peningkatan untuk SRK (Rent-Go)"
+title: "[Fitur] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Jelaskan masalah yang ingin diselesaikan dan solusi yang kamu usulkan.
+  - type: textarea
+    id: masalah
+    attributes:
+      label: "Masalah / kebutuhan"
+      description: "Apa yang kurang atau menyulitkan saat ini?"
+      placeholder: "Contoh: Pendaftaran akun masih bisa memakai email palsu karena tidak ada verifikasi email."
+    validations:
+      required: true
+  - type: textarea
+    id: solusi
+    attributes:
+      label: "Solusi yang diusulkan"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Area terkait"
+      options:
+        - Frontend (src/)
+        - Backend (backend/)
+        - Database / migrasi
+        - Admin panel
+        - Autentikasi (login/register)
+        - Lokasi & peta
+        - Dokumentasi / manajemen repo
+        - Lainnya
+    validations:
+      required: true
+  - type: textarea
+    id: alternatif
+    attributes:
+      label: "Alternatif yang sudah dipertimbangkan"
+  - type: textarea
+    id: tambahan
+    attributes:
+      label: "Info tambahan"
+      description: "Contoh tampilan, tautan referensi, atau catatan lain."
