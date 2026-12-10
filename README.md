@@ -1,4 +1,4 @@
-SRK-Sistem Rental Kendaraan Project Matakuliah Soft-Dev
+Rent-Go (Aplikasi Untuk Rental Kendaraan Umum)
 
 Nama Anggota 🫡:
 
