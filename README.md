@@ -43,7 +43,7 @@ Foto kendaraan armada berasal dari Wikimedia Commons. Gambar berlisensi CC BY-SA
 2. Salin `backend/.env.example` menjadi `backend/.env`, isi `DATABASE_URL`, `SESSION_SECRET`, dan `FRONTEND_ORIGIN`.
 3. Di folder `backend`: `npm install`, `npm run migrate -- up`, lalu `npm run seed`.
    Migrasi terakhir mengaktifkan Row Level Security agar tabel tidak terbuka lewat API publik Supabase.
-4. Jalankan backend: `npm start` (folder `backend`), frontend: `npm run dev` (folder root).
+4. Jalankan backend: `npm start` (folder `backend`), frontend: `npm run dev` (folder `frontend`).
 5. Akun admin pertama: daftar lewat website, lalu ubah role di SQL Editor Supabase:
    `UPDATE daftar_akun SET role = 'admin' WHERE email = 'email-anda@contoh.com';`
 
