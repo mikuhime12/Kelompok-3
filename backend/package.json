@@ -8,9 +8,9 @@
     "dev": "node --watch server.js",
     "test": "node --test test/*.test.js",
     "start": "node server.js",
-    "migrate": "node-pg-migrate ",
+    "migrate": "node-pg-migrate --envPath .env",
     "seed": "node seed.js",
-    "migrate-up": "node-pg-migrate --envPath .env"
+    "migrate-up": "node-pg-migrate up --envPath .env"
   },
   "keywords": [],
   "author": "",
