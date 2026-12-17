@@ -30,6 +30,9 @@ router.post("/register", registerLimiter, async (req, res) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     return res.status(400).json({ message: "Format email tidak valid." });
   }
+  if (password.length < 8) {
+    return res.status(400).json({ message: "Password minimal 8 karakter." });
+  }
   if (Buffer.byteLength(password, "utf8") > 72) {
     return res.status(400).json({ message: "Password terlalu panjang." });
   }
@@ -37,7 +40,7 @@ router.post("/register", registerLimiter, async (req, res) => {
   try {
     const passwordHash = await bcrypt.hash(password, 10);
     const { rows } = await pool.query(
-      `INSERT INTO "daftar_akun" (nama, email, pw, role)
+      `INSERT INTO "daftar_akun" (nama, email, password_hash, role)
        VALUES ($1, $2, $3, 'client')
        RETURNING id, nama, email, role`,
       [cleanName, cleanEmail, passwordHash]
@@ -59,11 +62,11 @@ router.post("/login", loginLimiter, async (req, res) => {
 
   try {
     const { rows } = await pool.query(
-      `SELECT id, nama, email, pw, role FROM "daftar_akun" WHERE LOWER(email) = $1`,
+      `SELECT id, nama, email, password_hash, role FROM "daftar_akun" WHERE LOWER(email) = $1`,
       [email.trim().toLowerCase()]
     );
     const account = rows[0];
-    if (!account || !(await bcrypt.compare(password, account.pw))) {
+    if (!account || !(await bcrypt.compare(password, account.password_hash))) {
       return res.status(401).json({ message: "Email atau password salah." });
     }
 

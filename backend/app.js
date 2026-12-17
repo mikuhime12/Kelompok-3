@@ -17,9 +17,20 @@ if (isProduction && !sessionSecret) {
   throw new Error("SESSION_SECRET wajib diatur pada environment production.");
 }
 
+if (isProduction && sessionSecret.length < 32) {
+  throw new Error("SESSION_SECRET minimal 32 karakter pada environment production.");
+}
+if (
+  (process.env.SESSION_SAME_SITE || "lax") === "none" &&
+  !(process.env.SESSION_COOKIE_SECURE === "true" || isProduction)
+) {
+  throw new Error("SESSION_SAME_SITE=none mewajibkan SESSION_COOKIE_SECURE=true (dan HTTPS).");
+}
+
 const allowedOrigins = (process.env.FRONTEND_ORIGIN || "http://localhost:5173")
   .split(",")
-  .map((origin) => origin.trim())
+  // Origin browser tidak pernah berakhiran "/" - buang agar konfigurasi yang salah ketik tetap cocok.
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
   .filter(Boolean);
 
 app.use(cors({

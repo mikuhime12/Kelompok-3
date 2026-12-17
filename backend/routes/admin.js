@@ -3,7 +3,7 @@ import pool from "../db.js";
 import { requireRole } from "../middleware/auth.js";
 import { ApiError, notFound, sendData, validationError } from "../lib/http.js";
 import { SLUG_RE, VEHICLE_TYPES, str } from "../lib/validation.js";
-import { BOOKING_TRANSITIONS, RELEASING_STATUSES, canTransition } from "../lib/bookingStatus.js";
+import { ACTIVE_STATUSES_SQL, BOOKING_TRANSITIONS, canTransition } from "../lib/bookingStatus.js";
 import { UUID_RE } from "../lib/validation.js";
 import { MAX_PHOTO_BYTES, PHOTO_TYPES, uploadVehiclePhoto } from "../lib/storage.js";
 
@@ -31,17 +31,16 @@ router.get("/dashboard", async (_req, res) => {
            JOIN locations l ON l.id = vl.location_id
           WHERE v.active = TRUE AND v.type IN ('car', 'luxury') AND l.active = TRUE)
           AS total_car_units,
-        (SELECT GREATEST(
-            COALESCE(SUM(vl.stock), 0) - COUNT(DISTINCT locks.id), 0
-         )::int
+        (SELECT COALESCE(SUM(GREATEST(vl.stock - (
+                  SELECT COUNT(*) FROM bookings bk
+                   WHERE bk.vehicle_id = vl.vehicle_id
+                     AND bk.location_id = vl.location_id
+                     AND bk.status IN (${ACTIVE_STATUSES_SQL})
+                     AND bk.pickup_at <= now() AND bk.return_at > now()
+               ), 0)), 0)::int
            FROM vehicle_locations vl
            JOIN vehicles v ON v.id = vl.vehicle_id
            JOIN locations l ON l.id = vl.location_id
-           LEFT JOIN vehicle_availability_locks locks
-             ON locks.vehicle_id = vl.vehicle_id
-            AND locks.location_id = vl.location_id
-            AND locks.status = 'active'
-            AND locks.pickup_at <= now() AND locks.return_at > now()
           WHERE v.active = TRUE AND v.type IN ('car', 'luxury') AND l.active = TRUE)
           AS available_car_units
       FROM "daftar_akun"`),
@@ -227,13 +226,6 @@ router.patch("/bookings/:id/status", async (req, res) => {
         WHERE id = $1`,
       [id, status, reason]
     );
-    if (RELEASING_STATUSES.includes(status)) {
-      await client.query(
-        `UPDATE vehicle_availability_locks SET status = 'released'
-          WHERE booking_id = $1 AND status = 'active'`,
-        [id]
-      );
-    }
     if (status === "completed") {
       await client.query(
         `UPDATE vehicles SET trips = trips + 1
@@ -391,13 +383,28 @@ const COLUMN_OF = {
   supports_self: "supports_self", supports_driver: "supports_driver", active: "active",
 };
 
+// Sinkronkan stok per hub. Hub yang tidak lagi dikirim dihapus; bila sudah punya riwayat
+// booking (FK bookings -> vehicle_locations) barisnya dipertahankan dengan stock = 0.
 async function writeStocks(client, vehicleDbId, stocks) {
   if (!stocks) return;
-  await client.query("DELETE FROM vehicle_locations WHERE vehicle_id = $1", [vehicleDbId]);
+  const keep = stocks.map((s) => s.locationId);
+  await client.query(
+    `DELETE FROM vehicle_locations vl
+      WHERE vl.vehicle_id = $1 AND vl.location_id <> ALL($2::varchar[])
+        AND NOT EXISTS (SELECT 1 FROM bookings b
+                         WHERE b.vehicle_id = vl.vehicle_id AND b.location_id = vl.location_id)`,
+    [vehicleDbId, keep]
+  );
+  await client.query(
+    `UPDATE vehicle_locations SET stock = 0
+      WHERE vehicle_id = $1 AND location_id <> ALL($2::varchar[])`,
+    [vehicleDbId, keep]
+  );
   for (const s of stocks) {
     try {
       await client.query(
-        "INSERT INTO vehicle_locations (vehicle_id, location_id, stock) VALUES ($1,$2,$3)",
+        `INSERT INTO vehicle_locations (vehicle_id, location_id, stock) VALUES ($1,$2,$3)
+         ON CONFLICT (vehicle_id, location_id) DO UPDATE SET stock = EXCLUDED.stock`,
         [vehicleDbId, s.locationId, s.stock]
       );
     } catch (error) {

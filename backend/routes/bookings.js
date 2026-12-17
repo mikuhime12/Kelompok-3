@@ -226,19 +226,6 @@ router.post("/", bookingLimiter, async (req, res) => {
     );
     bookingId = inserted.rows[0].id;
 
-    await client.query(
-      `INSERT INTO vehicle_availability_locks
-         (vehicle_id, location_id, booking_id, pickup_at, return_at)
-       VALUES ($1,$2,$3,$4,$5)`,
-      [
-        vehicle.id,
-        location.id,
-        bookingId,
-        input.pickupAt.toISOString(),
-        input.returnAt.toISOString(),
-      ]
-    );
-
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
@@ -321,11 +308,6 @@ router.post("/:bookingId/cancel", lookupLimiter, async (req, res) => {
           SET status = 'cancelled', cancel_reason = $2, updated_at = now()
         WHERE id = $1`,
       [bookingId, reason]
-    );
-    await client.query(
-      `UPDATE vehicle_availability_locks SET status = 'released'
-        WHERE booking_id = $1 AND status = 'active'`,
-      [bookingId]
     );
 
     await client.query("COMMIT");

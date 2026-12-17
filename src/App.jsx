@@ -46,6 +46,15 @@ export default function App() {
   const debouncedQuery = useDebounced(searchQuery, 350);
 
   useEffect(() => {
+    // Riwayat lama disimpan di perangkat (tercampur antar pengguna); kini riwayat berasal dari akun.
+    try {
+      localStorage.removeItem('rent-go-booking-history');
+    } catch {
+      // penyimpanan browser tidak tersedia
+    }
+  }, []);
+
+  useEffect(() => {
     document.documentElement.classList.toggle('dark', isDarkMode);
     document.documentElement.style.colorScheme = isDarkMode ? 'dark' : 'light';
     localStorage.setItem('rent-go-theme', isDarkMode ? 'dark' : 'light');

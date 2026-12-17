@@ -2,6 +2,7 @@ import { Router } from "express";
 import pool from "../db.js";
 import { notFound, sendData, sendList, validationError } from "../lib/http.js";
 import { toWib, vehicleToApi } from "../lib/mappers.js";
+import { ACTIVE_STATUSES_SQL } from "../lib/bookingStatus.js";
 import {
   RENTAL_TYPES,
   SLUG_RE,
@@ -111,12 +112,12 @@ router.get("/", async (req, res) => {
       const pick = add(range.pickupAt.toISOString());
       const ret = add(range.returnAt.toISOString());
       sub.push(`vl.stock > (
-        SELECT COUNT(*) FROM vehicle_availability_locks l
-         WHERE l.vehicle_id = vl.vehicle_id
-           AND l.location_id = vl.location_id
-           AND l.status = 'active'
-           AND l.pickup_at < ${ret}
-           AND l.return_at > ${pick})`);
+        SELECT COUNT(*) FROM bookings bk
+         WHERE bk.vehicle_id = vl.vehicle_id
+           AND bk.location_id = vl.location_id
+           AND bk.status IN (${ACTIVE_STATUSES_SQL})
+           AND bk.pickup_at < ${ret}
+           AND bk.return_at > ${pick})`);
     }
     where.push(
       `EXISTS (SELECT 1 FROM vehicle_locations vl

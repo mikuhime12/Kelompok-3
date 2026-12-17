@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { AlertCircle, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { apiJson } from '../lib/api';
 import { useApi } from '../hooks/useApi';
 import { useModalA11y } from '../hooks/useModalA11y';

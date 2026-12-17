@@ -9,7 +9,12 @@ dotenv.config({
 const { Pool } = pg;
 
 // Prioritas: DATABASE_URL (Supabase / hosting) -> variabel DB_* (PostgreSQL lokal).
-const connectionString = process.env.DATABASE_URL;
+const rawConnectionString = process.env.DATABASE_URL;
+// Parameter ?sslmode=... di URL (dibutuhkan node-pg-migrate) dibuang di sini agar tidak menimpa
+// pengaturan SSL di bawah (pg memberi prioritas pada URL, dan "require" memverifikasi sertifikat ketat).
+const connectionString = rawConnectionString
+  ? rawConnectionString.replace(/([?&])sslmode=[^&]*&?/, "$1").replace(/[?&]$/, "")
+  : rawConnectionString;
 
 if (!connectionString && !process.env.DB_PASSWORD) {
   throw new Error(
