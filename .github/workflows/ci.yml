@@ -10,8 +10,43 @@ permissions:
   contents: read
 
 jobs:
+  # Deteksi area perubahan: job frontend/backend hanya jalan bila areanya berubah.
+  # Perubahan dokumen saja (docs/**, *.md) tidak menjalankan job berat.
+  changes:
+    name: Deteksi area perubahan
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      backend: ${{ steps.filter.outputs.backend }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Filter path perubahan
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            frontend:
+              - 'src/**'
+              - 'index.html'
+              - 'public/**'
+              - 'vite.config.js'
+              - 'eslint.config.js'
+              - 'package.json'
+              - 'package-lock.json'
+              - '.github/workflows/ci.yml'
+            backend:
+              - 'backend/**'
+              - '.github/workflows/ci.yml'
+
   quality-check:
     name: Lint and build
+    # Hanya jalan bila ada perubahan area frontend.
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -35,6 +70,9 @@ jobs:
 
   backend-tests:
     name: Backend unit + integration tests
+    # Hanya jalan bila ada perubahan area backend.
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
 
     services:

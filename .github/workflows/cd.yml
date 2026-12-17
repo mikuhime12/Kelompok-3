@@ -3,6 +3,16 @@ name: CD
 on:
   push:
     branches: [main]
+    # Deploy hanya bila perubahan menyentuh frontend/build.
+    # Perubahan backend atau dokumen saja tidak memicu deploy.
+    paths:
+      - 'src/**'
+      - 'index.html'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.js'
+      - '.github/workflows/cd.yml'
   workflow_dispatch:
 
 permissions:
