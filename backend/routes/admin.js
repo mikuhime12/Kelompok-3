@@ -22,7 +22,6 @@ router.get("/dashboard", ...requirePermission("dashboard.view"), async (_req, re
     pool.query(`
       SELECT
         COUNT(*) FILTER (WHERE role = 'client')::int AS total_clients,
-        COUNT(*) FILTER (WHERE role = 'perental')::int AS total_perentals,
         COUNT(*) FILTER (WHERE role = 'admin')::int AS total_admins,
         COUNT(*)::int AS total_users,
         COUNT(*) FILTER (WHERE account_status = 'suspended')::int AS suspended_users,
@@ -108,7 +107,6 @@ router.get("/dashboard", ...requirePermission("dashboard.view"), async (_req, re
     data: {
       totals: {
         clients: row.total_clients,
-        perentals: row.total_perentals,
         admins: row.total_admins,
         users: row.total_users,
         suspendedUsers: row.suspended_users,
@@ -148,7 +146,7 @@ router.get("/users", ...requirePermission("users.view"), async (req, res) => {
   const q = str(req.query.q).slice(0, 100);
   if (role && !ROLES.includes(role)) {
     return res.status(400).json({
-      error: { code: "INVALID_ROLE", message: "Role harus admin, perental, atau client." },
+      error: { code: "INVALID_ROLE", message: "Role harus admin atau client." },
     });
   }
   if (status && !["active", "suspended"].includes(status)) {
@@ -306,7 +304,7 @@ router.get("/roles", ...requirePermission("roles.manage"), async (_req, res) => 
 });
 
 // PUT /api/admin/roles — simpan matriks izin.
-// Body: { roles: { perental: ["dashboard.view", ...], client: [...] } }
+// Body: { roles: { client: ["dashboard.view", ...] } }
 // Role admin selalu semua izin dan tidak dapat diubah (anti terkunci).
 router.put("/roles", ...requirePermission("roles.manage"), async (req, res) => {
   const input = req.body?.roles;

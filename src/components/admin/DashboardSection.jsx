@@ -127,7 +127,7 @@ export default function DashboardSection({ onNavigate }) {
             <StatCard icon={CarFront} label="Unit Mobil Tersedia" value={`${data.totals.availableCars} / ${data.totals.cars}`}
               hint={`${data.totals.carModels} model mobil aktif`} accent="bg-[#173c35]/10 text-[#173c35]" />
             <StatCard icon={Users} label="Total Pengguna" value={data.totals.users}
-              hint={`${data.totals.clients} klien · ${data.totals.perentals} perental · ${data.totals.admins} admin`} accent="bg-blue-50 text-blue-700" />
+              hint={`${data.totals.clients} client/user · ${data.totals.admins} admin`} accent="bg-blue-50 text-blue-700" />
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">

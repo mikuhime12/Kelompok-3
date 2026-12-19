@@ -5,11 +5,10 @@ import { useApi } from '../../hooks/useApi';
 import { cardCls, primaryBtnCls, roleMeta } from './shared';
 import { Badge, State } from './ui';
 
-const ROLE_ORDER = ['admin', 'perental', 'client'];
+const ROLE_ORDER = ['admin', 'client'];
 const ROLE_HINT = {
   admin: 'Akses penuh, selalu semua izin (tidak dapat dikurangi).',
-  perental: 'Pengelola armada/transaksi dengan akses terbatas.',
-  client: 'Pelanggan; umumnya tanpa akses halaman admin.',
+  client: 'Pengguna aplikasi Rent-Go; umumnya tanpa akses halaman admin.',
 };
 
 export default function RolesSection({ onSaved }) {
@@ -40,7 +39,6 @@ export default function RolesSection({ onSaved }) {
         method: 'PUT',
         json: {
           roles: {
-            perental: [...matrix.perental],
             client: [...matrix.client],
           },
         },
@@ -67,7 +65,7 @@ export default function RolesSection({ onSaved }) {
     <State loading={loading} error={error} reload={reload}>
       {data && matrix && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {ROLE_ORDER.map((role) => (
               <div key={role} className={`${cardCls} p-5`}>
                 <div className="flex items-center justify-between gap-2">

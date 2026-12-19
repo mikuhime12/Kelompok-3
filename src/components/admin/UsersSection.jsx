@@ -79,8 +79,7 @@ function UserDetail({ userId, canManage, currentUserId, onClose, onChanged }) {
                     </label>
                     <select id="detail-role" value={data.role} disabled={data.id === currentUserId || busy === 'role'}
                       onChange={(e) => act('role', { role: e.target.value })} className={inputCls}>
-                      <option value="client">Klien — hanya memakai aplikasi</option>
-                      <option value="perental">Perental — akses terbatas halaman admin</option>
+                      <option value="client">Client/User — hanya memakai aplikasi</option>
                       <option value="admin">Admin — akses penuh</option>
                     </select>
                     {data.id === currentUserId && (
@@ -155,8 +154,7 @@ export default function UsersSection({ permissions, currentUserId }) {
         <select value={role} onChange={resetPage(setRole)} className={`${inputCls} md:w-44`} aria-label="Filter role">
           <option value="">Semua role</option>
           <option value="admin">Admin</option>
-          <option value="perental">Perental</option>
-          <option value="client">Klien</option>
+          <option value="client">Client/User</option>
         </select>
         <select value={status} onChange={resetPage(setStatus)} className={`${inputCls} md:w-48`} aria-label="Filter status akun">
           <option value="">Semua status akun</option>

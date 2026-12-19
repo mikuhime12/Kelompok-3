@@ -18,9 +18,8 @@ export const ghostBtnCls =
   'px-3.5 py-2.5 rounded-xl hover:border-purple-300 hover:text-purple-700 transition disabled:opacity-50';
 
 export const ROLE_META = {
-  admin: { label: 'Admin', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
-  perental: { label: 'Perental', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
-  client: { label: 'Klien', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
+  admin: { label: 'Admin', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  client: { label: 'Client/User', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
 };
 export const roleMeta = (role) => ROLE_META[role] ?? { label: role, cls: ROLE_META.client.cls };
 

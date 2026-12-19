@@ -19,18 +19,11 @@ export const PERMISSIONS = [
 ];
 
 export const PERMISSION_KEYS = PERMISSIONS.map((p) => p.key);
-export const ROLES = ["admin", "perental", "client"];
+export const ROLES = ["admin", "client"];
 
 /** Izin bawaan bila baris di role_permissions belum ada. */
 export const ROLE_DEFAULTS = {
   admin: [...PERMISSION_KEYS],
-  perental: [
-    "dashboard.view",
-    "vehicles.view",
-    "vehicles.manage",
-    "transactions.view",
-    "reports.export",
-  ],
   client: [],
 };
 

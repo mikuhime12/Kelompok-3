@@ -118,12 +118,12 @@ export default function LoginScreen({ onLogin, onClose, initialMode = 'login', i
               <span className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 h-12 focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-700/10">
                 <Mail className="w-4 h-4 text-slate-400" aria-hidden="true" />
                 <input
-                  type="email"
+                  type={isRegistering ? 'email' : 'text'}
                   required
                   autoComplete="email"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
-                  placeholder="nama@email.com"
+                  placeholder={isRegistering ? 'nama@email.com' : 'nama@email.com atau admin'}
                   className="w-full text-sm outline-none placeholder:text-slate-400"
                 />
               </span>

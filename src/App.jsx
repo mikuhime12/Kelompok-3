@@ -38,7 +38,7 @@ export default function App() {
   const [appliedRange, setAppliedRange] = useState(null); // diisi setelah pengguna menekan "Cari"
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isLookupOpen, setIsLookupOpen] = useState(false);
-  const canOpenAdmin = ['admin', 'perental'].includes(user?.role);
+  const canOpenAdmin = user?.role === 'admin';
   const isAdminRoute = route === '/admin' || route.startsWith('/admin/');
 
   // Data dari backend
@@ -93,6 +93,14 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  const handleLogin = (authenticatedUser) => {
+    setUser(authenticatedUser);
+    setAuthMode(null);
+    // Login sebagai admin (termasuk akun bawaan admin/admin) langsung
+    // diarahkan ke dashboard admin.
+    if (authenticatedUser?.role === 'admin') navigateTo('/admin');
+  };
 
   const handleLogout = async () => {
     try {
@@ -175,10 +183,7 @@ export default function App() {
           <LoginScreen
             key={authMode}
             initialMode={authMode}
-            onLogin={(authenticatedUser) => {
-              setUser(authenticatedUser);
-              setAuthMode(null);
-            }}
+            onLogin={handleLogin}
             onClose={() => setAuthMode(null)}
             isDarkMode={isDarkMode}
             onToggleDarkMode={toggleDarkMode}
@@ -298,10 +303,7 @@ export default function App() {
         <LoginScreen
           key={authMode}
           initialMode={authMode}
-          onLogin={(authenticatedUser) => {
-            setUser(authenticatedUser);
-            setAuthMode(null);
-          }}
+          onLogin={handleLogin}
           onClose={() => setAuthMode(null)}
           isDarkMode={isDarkMode}
           onToggleDarkMode={toggleDarkMode}
