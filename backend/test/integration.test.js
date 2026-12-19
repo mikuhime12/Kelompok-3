@@ -197,3 +197,114 @@ test("admin: ubah status booking dan CRUD kendaraan", { skip }, async () => {
     await pool.query("DELETE FROM vehicles WHERE slug = $1", [slug]);
   }
 });
+
+test("admin: izin role, status akun, pembayaran, dan laporan", { skip }, async () => {
+  const admin = await newClientUser();
+  await pool.query("UPDATE daftar_akun SET role = 'admin' WHERE id = $1", [admin.user.id]);
+  // Pengguna lain dibuat langsung di DB (menyalin hash password) agar tidak
+  // menabrak batas registrasi 5/jam per IP.
+  const cloneUser = async (role) => {
+    const e = email();
+    const { rows } = await pool.query(
+      `INSERT INTO daftar_akun (nama, email, password_hash, role)
+       SELECT 'Penguji', $1, password_hash, $2 FROM daftar_akun WHERE id = $3
+       RETURNING id, nama, email, role`,
+      [e, role, admin.user.id]
+    );
+    const c = new Client();
+    assert.equal(
+      (await c.req("POST", "/api/login", { json: { email: e, password: "rahasia-123" } })).status,
+      200
+    );
+    return { c, email: e, user: rows[0] };
+  };
+  const perental = await cloneUser("perental");
+  const client = await cloneUser("client");
+
+  // Izin bawaan: perental boleh dashboard & transaksi, tidak boleh pengguna/role.
+  const perms = await perental.c.req("GET", "/api/admin/me/permissions");
+  assert.equal(perms.status, 200);
+  assert.ok(perms.body.data.permissions.includes("dashboard.view"));
+  assert.equal((await perental.c.req("GET", "/api/admin/dashboard")).status, 200);
+  assert.equal((await perental.c.req("GET", "/api/admin/users")).status, 403);
+  assert.equal((await perental.c.req("GET", "/api/admin/roles")).status, 403);
+  assert.equal((await client.c.req("GET", "/api/admin/me/permissions")).body.data.permissions.length, 0);
+
+  // Dashboard membawa ringkasan, grafik 6 bulan, dan aktivitas terbaru.
+  const dash = await admin.c.req("GET", "/api/admin/dashboard");
+  assert.equal(dash.status, 200);
+  assert.equal(dash.body.data.monthlyStatistics.length, 6);
+  assert.ok(Array.isArray(dash.body.data.recentActivity));
+  assert.ok("paidRevenue" in dash.body.data.totals);
+
+  // Detail pengguna + status akun: suspended tidak bisa login, aktif lagi bisa.
+  const detail = await admin.c.req("GET", `/api/admin/users/${client.user.id}`);
+  assert.equal(detail.status, 200);
+  assert.equal(detail.body.data.account_status, "active");
+  assert.equal(
+    (await admin.c.req("PATCH", `/api/admin/users/${client.user.id}/status`, { json: { status: "suspended" } })).status,
+    200
+  );
+  assert.equal((await client.c.req("GET", "/api/me")).status, 403);
+  const relogin = new Client();
+  assert.equal(
+    (await relogin.req("POST", "/api/login", { json: { email: client.email, password: "rahasia-123" } })).status,
+    403
+  );
+  assert.equal(
+    (await admin.c.req("PATCH", `/api/admin/users/${client.user.id}/status`, { json: { status: "active" } })).status,
+    200
+  );
+  // Admin tidak dapat menonaktifkan akun sendiri.
+  assert.equal(
+    (await admin.c.req("PATCH", `/api/admin/users/${admin.user.id}/status`, { json: { status: "suspended" } })).status,
+    409
+  );
+
+  // Sesi client hancur saat akun dinonaktifkan; login ulang setelah aktif lagi.
+  assert.equal(
+    (await client.c.req("POST", "/api/login", { json: { email: client.email, password: "rahasia-123" } })).status,
+    200
+  );
+
+  // Role & izin: beri client dashboard.view, lalu cabut lagi.
+  try {
+    const put = await admin.c.req("PUT", "/api/admin/roles", {
+      json: { roles: { client: ["dashboard.view"] } },
+    });
+    assert.equal(put.status, 200);
+    assert.deepEqual(put.body.data.roles.client, ["dashboard.view"]);
+    assert.equal(put.body.data.roles.admin.length, put.body.data.permissions.length);
+    assert.equal((await client.c.req("GET", "/api/admin/dashboard")).status, 200);
+  } finally {
+    await admin.c.req("PUT", "/api/admin/roles", { json: { roles: { client: [] } } });
+  }
+  assert.equal((await client.c.req("GET", "/api/admin/dashboard")).status, 403);
+
+  // Pembayaran + laporan transaksi.
+  const b = await client.c.req("POST", "/api/bookings", { json: bookingBody(wib(210), wib(212)) });
+  assert.equal(b.status, 201);
+  const bookingId = b.body.data.id;
+  try {
+    const pay = await admin.c.req("PATCH", `/api/admin/bookings/${bookingId}/payment`, {
+      json: { paymentStatus: "paid", paymentMethod: "QRIS" },
+    });
+    assert.equal(pay.status, 200);
+    assert.equal(pay.body.data.payment_status, "paid");
+    assert.equal(
+      (await admin.c.req("PATCH", `/api/admin/bookings/${bookingId}/payment`, { json: { paymentStatus: "aneh" } })).status,
+      422
+    );
+    const one = await admin.c.req("GET", `/api/admin/bookings/${bookingId}`);
+    assert.equal(one.body.data.payment_method, "QRIS");
+    const report = await admin.c.req("GET", "/api/admin/reports/transactions?paymentStatus=paid");
+    assert.equal(report.status, 200);
+    assert.ok(report.body.data.rows.some((row) => row.id === bookingId));
+    assert.ok(report.body.data.summary.paid >= one.body.data.total);
+    // Perental punya reports.export bawaan; client tidak.
+    assert.equal((await perental.c.req("GET", "/api/admin/reports/transactions")).status, 200);
+    assert.equal((await client.c.req("GET", "/api/admin/reports/transactions")).status, 403);
+  } finally {
+    await pool.query("DELETE FROM bookings WHERE id = $1", [bookingId]);
+  }
+});
