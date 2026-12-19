@@ -55,7 +55,7 @@ function tokenMatches(expected, given) {
 }
 
 // GET /api/bookings/mine — histori booking untuk akun client yang sedang login.
-router.get("/mine", ...requireRole("client", "perental", "admin"), async (req, res) => {
+router.get("/mine", ...requireRole("client", "admin"), async (req, res) => {
   const { rows } = await pool.query(
     `${BOOKING_SELECT} WHERE b.account_id = $1 ORDER BY b.created_at DESC`,
     [req.user.id]
