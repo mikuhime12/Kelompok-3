@@ -6,6 +6,8 @@ export const HUBS = [
     status: '24 Jam Ready',
     city: 'Jakarta',
     icon: 'building',
+    latitude: -6.2088,
+    longitude: 106.8456,
     color: 'teal'
   },
   {
@@ -15,6 +17,8 @@ export const HUBS = [
     status: '24 Jam Ready',
     city: 'Bali',
     icon: 'palmtree',
+    latitude: -8.6705,
+    longitude: 115.2126,
     color: 'purple'
   },
   {
@@ -24,6 +28,8 @@ export const HUBS = [
     status: '06.00-23.00',
     city: 'Surabaya',
     icon: 'building',
+    latitude: -7.2575,
+    longitude: 112.7521,
     color: 'blue'
   },
   {
@@ -33,6 +39,8 @@ export const HUBS = [
     status: '24 Jam Ready',
     city: 'Yogyakarta',
     icon: 'landmark',
+    latitude: -7.7956,
+    longitude: 110.3695,
     color: 'indigo'
   },
   {
@@ -42,6 +50,8 @@ export const HUBS = [
     status: '24 Jam Ready',
     city: 'Bandung',
     icon: 'train',
+    latitude: -6.9175,
+    longitude: 107.6191,
     color: 'purple'
   }
 ];

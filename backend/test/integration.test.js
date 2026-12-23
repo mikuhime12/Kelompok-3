@@ -299,3 +299,18 @@ test("admin: izin role, status akun, pembayaran, dan laporan", { skip }, async (
     await pool.query("DELETE FROM bookings WHERE id = $1", [bookingId]);
   }
 });
+
+test("peta terpadu semua hub memakai tile OpenStreetMap gratis", { skip }, async () => {
+  const c = new Client();
+  const res = await c.req("GET", "/api/locations/map");
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(res.body.data.hubs));
+  assert.ok(res.body.data.hubs.length >= 5);
+  for (const hub of res.body.data.hubs) {
+    assert.equal(typeof hub.latitude, "number");
+    assert.equal(typeof hub.longitude, "number");
+    assert.equal(typeof hub.vehicleCount, "number");
+  }
+  assert.match(res.body.data.map.tileUrl, /tile\.openstreetmap\.org/);
+  assert.ok(Array.isArray(res.body.data.map.bounds));
+});

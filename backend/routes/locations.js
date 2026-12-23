@@ -15,6 +15,51 @@ router.get("/", async (req, res) => {
   sendData(res, rows.map(locationToApi));
 });
 
+// GET /api/locations/map
+// Peta terpadu semua hub aktif. Tile memakai OpenStreetMap (gratis, tanpa API key);
+// frontend menampilkannya dengan Leaflet.
+router.get("/map", async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT l.*,
+            COALESCE(SUM(vl.stock), 0)::int AS vehicle_count
+       FROM locations l
+       LEFT JOIN vehicle_locations vl ON vl.location_id = l.id
+      WHERE l.active = TRUE
+      GROUP BY l.id
+      ORDER BY l.sort_order, l.id`
+  );
+  const hubs = rows
+    .map((row) => ({
+      ...locationToApi(row),
+      vehicleCount: row.vehicle_count,
+    }))
+    .filter((hub) => Number.isFinite(hub.latitude) && Number.isFinite(hub.longitude));
+
+  const latitudes = hubs.map((hub) => hub.latitude);
+  const longitudes = hubs.map((hub) => hub.longitude);
+  sendData(res, {
+    hubs,
+    map: {
+      tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+      center: hubs.length
+        ? [
+            latitudes.reduce((sum, value) => sum + value, 0) / hubs.length,
+            longitudes.reduce((sum, value) => sum + value, 0) / hubs.length,
+          ]
+        : [-2.5, 118],
+      bounds: hubs.length
+        ? [
+            [Math.min(...latitudes), Math.min(...longitudes)],
+            [Math.max(...latitudes), Math.max(...longitudes)],
+          ]
+        : null,
+      approximate: true,
+    },
+  });
+});
+
 // GET /api/locations/:locationId/map
 // Backend menyediakan koordinat hub; Leaflet di frontend menampilkan tile OpenStreetMap.
 router.get("/:locationId/map", async (req, res) => {
