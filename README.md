@@ -9,14 +9,50 @@ Descriptions: SRK adalah aplikasi berbasis web yang digunakan untuk memudahkan p
 
 Aplikasi ini dilengkapi dengan sistem autentikasi berbasis role, CRUD data kendaraan, pencarian dan filtering, validasi data, dashboard analitik, serta penyimpanan foto kendaraan menggunakan cloud storage.
 
-## CI/CD
+## Struktur & menjalankan lokal
 
-- Workflow **CI** menjalankan `npm ci`, ESLint, production build, serta tes backend pada pull request menuju `main` dan setiap push ke `main`. Required check names: `Lint and build` dan `Backend unit + integration tests`.
-- Workflow **CD** berjalan setelah workflow CI pada `main` selesai sukses, lalu deploy backend terlebih dahulu dan frontend sesudahnya ke Vercel.
-- Deploy hanya proyek frontend ke Vercel dengan Root Directory `frontend`; backend tetap berjalan pada hosting backend yang sudah disiapkan. Isi variabel Vercel `VITE_API_URL` dengan origin backend HTTPS tanpa path (wajib; kosong/bukan HTTPS membuat aplikasi production menolak request dengan pesan konfigurasi), lalu matikan **Automatic Git Deployments** untuk proyek frontend. Opsional: `VITE_WHATSAPP_NUMBER` (format internasional tanpa `+`) untuk tombol Bantuan WhatsApp; kosong berarti tombol tidak ditampilkan.
-- Tambahkan GitHub Actions secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, dan `VERCEL_FRONTEND_PROJECT_ID`. Jangan menaruh nilainya di repository.
-- Environment backend tetap di hosting backend: `NODE_ENV=production`, `DATABASE_URL` dengan `sslmode=verify-full` (+ `DB_CA_CERT_PATH`/`DB_CA_CERT` berisi CA penyedia database), `SESSION_SECRET` acak minimal 32 karakter (placeholder ditolak), `FRONTEND_ORIGIN` dan `APP_BASE_URL` berisi domain frontend, `SESSION_COOKIE_SECURE=true`, `SESSION_SAME_SITE=lax`, serta SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`) agar verifikasi email dan reset password terkirim. Tambahkan `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, dan `SUPABASE_BUCKET` bila memakai upload foto.
-- Frontend production memanggil backend langsung lewat `VITE_API_URL` (HTTPS). Semua variabel `VITE_*` terlihat di browser dan tidak boleh berisi secret.
+- `frontend/` — React + Vite (halaman client + halaman `/admin`).
+- `backend/` — Express + PostgreSQL (`backend/API_CONTRACT.md` kontrak API,
+  `backend/DATABASE.md` skema).
+- `docs/` — `DEPLOY.md` (Vercel + Render + Supabase + Sentry),
+  `OPERASIONAL.md` (logging, audit, rate limit, health), 
+  `PEMBAYARAN-DAN-EXPIRY.md`, `CATATAN-AUDIT.md`, `MILESTONES.md`,
+  `ci-usulan/` (usulan workflow, menunggu push manual pemilik repo).
+- `render.yaml` — Blueprint backend Render; `frontend/vercel.json` —
+  rewrite SPA Vercel (refresh `/admin` tidak 404).
+
+Lokal: salin `backend/.env.example` → `backend/.env` dan
+`frontend/.env.example` → `frontend/.env`, lalu:
+
+```bash
+cd backend && npm install && npm run migrate-up && npm run seed && npm start
+cd frontend && npm install && npm run dev
+```
+
+## CI/CD & deploy
+
+- Workflow **CI** saat ini (`.github/workflows/ci.yml`) menjalankan lint,
+  build, dan tes backend pada push/PR ke `main`. Usulan perluasan (CI di
+  semua branch fitur, tes frontend, coverage threshold, `npm audit`) ada
+  di `docs/ci-usulan/` dan **menunggu push manual pemilik repo** karena
+  Muse GitHub App tidak punya izin Workflows — perintah persis di
+  `docs/ci-usulan/README.md`. Dependabot mingguan sudah aktif
+  (`.github/dependabot.yml`).
+- Workflow **CD** saat ini masih men-deploy frontend ke GitHub Pages.
+  Deploy production yang disiapkan: frontend **Vercel** (Root Directory
+  `frontend`, env `VITE_API_URL` = URL backend HTTPS) + backend
+  **Render** (Blueprint `render.yaml`, health check `/readyz`, migrasi
+  otomatis sebelum start) + database/storage **Supabase** + **Sentry**
+  opsional via DSN env (no-op bila kosong). Langkah persis, daftar env,
+  dan smoke test: `docs/DEPLOY.md`. Sisi kode siap; akun deploy dan env
+  rahasia diisi pemilik di dashboard masing-masing.
+- Semua variabel `VITE_*` terlihat di browser dan tidak boleh berisi
+  secret. Env backend production antara lain `NODE_ENV=production`,
+  `DATABASE_URL` (`sslmode=verify-full` + `DB_CA_CERT`), `SESSION_SECRET`
+  acak ≥ 32 karakter (placeholder ditolak), `FRONTEND_ORIGIN` +
+  `APP_BASE_URL` = domain frontend, `SESSION_SAME_SITE=none` +
+  `SESSION_COOKIE_SECURE=true` (beda domain), SMTP untuk email
+  verifikasi/reset, dan `SUPABASE_*` untuk unggah foto.
 
 ## Kredit Foto Armada
 
@@ -43,17 +79,22 @@ Foto kendaraan armada berasal dari Wikimedia Commons. Gambar berlisensi CC BY-SA
 1. Buat project di Supabase, lalu ambil connection string: **Project Settings → Database → Connection string**.
    Gunakan **Session pooler** (port 5432) dan tambahkan `?sslmode=verify-full` di akhir URL. Unduh sertifikat CA di **Project Settings → Database → SSL Configuration**, simpan sebagai file PEM di mesin/server (jangan commit), lalu isi `DB_CA_CERT_PATH` (atau `DB_CA_CERT`) di `backend/.env`. Tanpa CA yang cocok koneksi SSL ditolak; `sslmode=no-verify` hanya fallback eksplisit lewat `DB_SSL_ALLOW_NO_VERIFY=true` dan tidak disarankan untuk production.
 2. Salin `backend/.env.example` menjadi `backend/.env`, isi `DATABASE_URL`, `SESSION_SECRET`, dan `FRONTEND_ORIGIN`.
-3. Di folder `backend`: `npm install`, `npm run migrate -- up`, lalu `npm run seed`.
+3. Di folder `backend`: `npm install`, `npm run migrate-up`, lalu `npm run seed` (seed production tidak menimpa data yang sudah ada).
    Migrasi terakhir mengaktifkan Row Level Security agar tabel tidak terbuka lewat API publik Supabase.
 4. Jalankan backend: `npm start` (folder `backend`), frontend: `npm run dev` (folder `frontend`).
 5. Akun admin bawaan adalah `admin`/`admin` dari migrasi 1799 dan, sesuai keputusan pemilik, tetap dipakai apa adanya di lokal maupun production: tidak ada pemaksaan ganti password, banner wajib, atau pemblokiran API. Ganti password tersedia sebagai opsi sukarela lewat menu **Ganti Password** setelah login. Bila operator ingin akun admin tambahan, provision secara opsional tanpa menaruh password di kode: atur `ADMIN_EMAIL` (email lain, bukan `admin`) dan `ADMIN_PASSWORD` di environment sementara/secret manager operator, lalu jalankan `npm run provision-admin` dari folder `backend`; bersihkan variabel setelah selesai. Password akun tambahan harus unik, kuat, minimal 12 karakter, dan tidak dimasukkan ke command yang tercatat. Provisioning tidak menonaktifkan atau mengubah akun bawaan `admin/admin`.
 
-### Deployment ke Vercel
+### Deployment (Vercel + Render)
 
-- Ikuti pengaturan proyek dan secrets pada bagian CI/CD. `frontend/vercel.json` memakai rewrite modern: fallback SPA mengirim semua rute (termasuk refresh `/admin`) ke `index.html` tanpa menelan aset statis; panggilan API pergi langsung ke `VITE_API_URL`.
-- Karena frontend dan API beda origin, backend wajib mengizinkan origin frontend (`FRONTEND_ORIGIN`) dan cookie sesi production memakai `SESSION_SAME_SITE=none` + `SESSION_COOKIE_SECURE=true` (atau `lax` bila keduanya satu site).
-- Jalankan migrasi secara terpisah pada database target setelah backup dan pemeriksaan perubahan. Workflow deploy tidak menjalankan migrasi otomatis.
-- Akun admin bawaan `admin/admin` tetap aktif apa adanya setelah migrasi (keputusan pemilik; kredensial ini tidak diklaim sudah diamankan). Provisioning akun admin tambahan di atas murni opsional dan tidak mengubah akun bawaan. Akun lama yang sudah ada sebelum migrasi verifikasi email dianggap terverifikasi (tidak terkunci); pendaftar baru wajib verifikasi email sebelum login.
+Ikuti `docs/DEPLOY.md`: frontend Vercel (Root Directory `frontend`,
+`VITE_API_URL` HTTPS, rewrite SPA di `frontend/vercel.json`), backend
+Render lewat `render.yaml` (migrasi otomatis, health check `/readyz`),
+database/storage Supabase, Sentry opsional. Karena frontend dan API beda
+domain, cookie sesi production memakai `SESSION_SAME_SITE=none` +
+`SESSION_COOKIE_SECURE=true` dan `FRONTEND_ORIGIN` harus persis domain
+frontend (origin lain ditolak 403). Akun admin bawaan `admin/admin`
+tetap aktif apa adanya setelah migrasi (keputusan pemilik; tidak diklaim
+sudah diamankan).
 
 ## Cakupan fitur
 
@@ -64,7 +105,10 @@ Foto kendaraan armada berasal dari Wikimedia Commons. Gambar berlisensi CC BY-SA
 | Daftar armada, pencarian, filter kota/jenis/kategori/tanggal (stok dicek server) | ✅ |
 | Pemesanan nyata ke server (harga, ketersediaan, idempotency), riwayat akun, pembatalan | ✅ |
 | Cek status & pembatalan pesanan tanpa akun (nomor pesanan + kode akses, menu **Cek Pesanan**) | ✅ |
-| Dashboard admin: ringkasan statistik, CRUD kendaraan, ubah status booking, ubah role pengguna | ✅ |
+| Halaman admin `/admin`: dashboard statistik, pengguna, role & izin per endpoint, CRUD kendaraan + stok, transaksi, laporan ekspor Excel/PDF | ✅ |
+| Peta terpadu semua hub (Leaflet + OpenStreetMap gratis) | ✅ |
+| Booking pending kedaluwarsa otomatis (default 2 jam) + pembayaran manual teraudit/state machine | ✅ (payment gateway belum terintegrasi; lihat `docs/PEMBAYARAN-DAN-EXPIRY.md`) |
+| Observability: log JSON terstruktur + request-id, audit log admin, health `/healthz`+`/readyz`, graceful shutdown, Sentry via DSN env (no-op bila kosong) | ✅ (lihat `docs/OPERASIONAL.md`) |
 | Foto kendaraan di cloud storage (Supabase Storage) atau URL gambar | ✅ (perlu konfigurasi di bawah) |
 | Validasi data di server (422 dengan rincian per field) | ✅ |
 
@@ -82,7 +126,8 @@ Foto kendaraan armada berasal dari Wikimedia Commons. Gambar berlisensi CC BY-SA
 - Menjalankan tes integrasi lokal: buat database kosong, jalankan migrasi + seed ke database itu, lalu
   `TEST_DATABASE_URL=postgres://user:pass@localhost:5432/rentgo_test npm test`.
   Jangan arahkan ke database produksi: tes membuat akun/pesanan uji (pesanan dibatalkan setelah tes).
-- Workflow CI menjalankan lint, build, dan seluruh tes backend (termasuk integrasi) dengan PostgreSQL service.
+- `cd frontend && npm test` menjalankan tes frontend; `npm run lint` dan `npm run build` untuk lint/build. `cd backend && npm run test:coverage` untuk coverage backend.
+- Workflow CI menjalankan lint, build, dan tes backend (integrasi dengan PostgreSQL service) pada push/PR ke `main`; perluasan ke branch fitur + tes frontend + coverage + audit menunggu push manual usulan di `docs/ci-usulan/`.
 
 ## Catatan keamanan operasional
 

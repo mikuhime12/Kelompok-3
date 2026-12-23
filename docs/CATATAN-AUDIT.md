@@ -100,3 +100,36 @@ bawaan dibatalkan, ganti password menjadi opsi sukarela, dan
 provisioning akun admin tambahan bersifat opsional tanpa mengubah akun
 bawaan. Kredensial bawaan ini tidak diklaim sudah diamankan; issue #46
 tidak ditutup atas dasar klaim tersebut.
+
+## Pembaruan 23 Desember 2026 — status penyelesaian audit
+
+Sisi kode issue audit sudah dikerjakan di `feat/perbarui-fe`:
+
+- #44 (penghalang deploy FE) dan #45 (kualitas FE): selesai di commit
+  `070489b` dan `bf25328` (SPA fallback, `VITE_API_URL` eksplisit, tautan
+  dummy dihapus, dependensi backend di FE dihapus, test frontend, Error
+  Boundary, sesi 401 global, token warna hijau, aksesibilitas).
+- #46 (keamanan BE) dan #28 (verifikasi email): selesai di `db42cb3`,
+  dengan keputusan pemilik di `7fc4f6e` bahwa akun bawaan `admin/admin`
+  tetap apa adanya (lihat bagian keputusan pemilik di atas).
+- #47 (expiry + pembayaran teraudit): selesai di `756e286`
+  (`docs/PEMBAYARAN-DAN-EXPIRY.md`).
+- #48 (operasional BE): logging terstruktur + request-id, audit log
+  admin (migrasi 1803), Sentry no-op FE+BE, health `/healthz`+`/readyz`,
+  graceful shutdown, rate limit quote/katalog/admin/upload, validasi
+  tidak diam-diam (filter 400, izin tak dikenal 422, URL foto HTTPS,
+  pickupAt maks 365 hari), CORS 403, security headers + no-store,
+  upload timeout/placeholder/EXIF/orphan, kesiapan Render
+  (`node-pg-migrate` di dependencies, `scripts/migrate.js`, engines,
+  `render.yaml`, seed production tidak menimpa), dead code FE dihapus,
+  Dependabot aktif. Rincian: `docs/OPERASIONAL.md`.
+- #32 (dokumentasi): README, `backend/API_CONTRACT.md`,
+  `frontend/API_CONTRACT.md`, `backend/DATABASE.md`, `docs/MILESTONES.md`
+  disinkronkan. Sisa manual pemilik: deskripsi repo GitHub.
+- #33 (deploy): sisi kode siap (`render.yaml`, `docs/DEPLOY.md`, Sentry
+  no-op). Sisa pemilik: akun Vercel/Render/Supabase/Sentry, env rahasia,
+  smoke test production, keputusan branch deploy.
+
+Sisa yang memang menunggu pemilik repo: push manual workflow usulan
+`docs/ci-usulan/` (Muse GitHub App tidak punya izin Workflows),
+deskripsi repo, akun/env deploy, dan keputusan merge ke `main`.
