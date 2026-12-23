@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { whatsappUrl } from '../lib/contact';
 import { Headphones, Menu, X, LogOut, CarFront, History, Moon, Sun, LayoutDashboard, ClipboardList, KeyRound } from 'lucide-react';
 
 export default function Navbar({
@@ -16,6 +17,7 @@ export default function Navbar({
   onToggleDarkMode,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const bantuanUrl = whatsappUrl(import.meta.env.VITE_WHATSAPP_NUMBER);
 
   // Escape menutup menu mobile.
   useEffect(() => {
@@ -127,15 +129,17 @@ export default function Navbar({
                 Masuk
               </button>
             </>}
-            <a 
-              href="https://wa.me/6281234567890" 
-              target="_blank" 
-              rel="noreferrer" 
-              className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-purple-700 transition"
-            >
-              <Headphones className="w-3.5 h-3.5 text-purple-600" />
-              <span>Bantuan</span>
-            </a>
+            {bantuanUrl && (
+              <a
+                href={bantuanUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-purple-700 transition"
+              >
+                <Headphones className="w-3.5 h-3.5 text-purple-600" />
+                <span>Bantuan</span>
+              </a>
+            )}
 
             {isLoggedIn && <button type="button" onClick={onOpenChangePassword} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-emerald-800 transition px-1 py-1.5">
               <KeyRound className="w-3.5 h-3.5 text-purple-600" /> Ganti Password
@@ -211,13 +215,17 @@ export default function Navbar({
             </a>
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <a
-                  href="https://wa.me/6281234567890"
-                  className="flex items-center gap-1.5 text-xs font-semibold text-slate-600"
-                >
-                  <Headphones className="w-3.5 h-3.5 text-purple-600" />
-                  <span>Bantuan</span>
-                </a>
+                {bantuanUrl && (
+                  <a
+                    href={bantuanUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-slate-600"
+                  >
+                    <Headphones className="w-3.5 h-3.5 text-purple-600" />
+                    <span>Bantuan</span>
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={() => { setMobileMenuOpen(false); onOpenLookup(); }}

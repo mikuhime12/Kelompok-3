@@ -3,11 +3,44 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 
-// https://vite.dev/config/
-export default defineConfig({
-  base: env.VITE_BASE_PATH
-    ? `${env.VITE_BASE_PATH.replace(/\/?$/, '/')}`
-    : '/',
-  plugins: [react(), tailwindcss()],
-})
+// Validasi konfigurasi production saat build:
+// - VITE_API_URL terisi tetapi bukan URL HTTPS valid -> build GAGAL eksplisit.
+// - VITE_API_URL kosong -> peringatan keras; aplikasi production menolak
+//   request dengan pesan konfigurasi (tidak diam-diam ke localhost).
+//   (Tidak digagalkan di sini agar CI lint+build tanpa env tetap hijau.)
+function validateApiUrl(command) {
+  if (command !== 'build') return
+  const raw = (env.VITE_API_URL || '').trim()
+  if (!raw) {
+    console.warn(
+      '\n[Rent-Go] PERINGATAN: VITE_API_URL kosong. Build production ini akan ' +
+        'menolak request API dengan pesan konfigurasi. Isi VITE_API_URL ' +
+        '(URL HTTPS backend) di environment deploy lalu build ulang.\n',
+    )
+    return
+  }
+  let parsed
+  try {
+    parsed = new URL(raw)
+  } catch {
+    throw new Error(`VITE_API_URL tidak valid: "${raw}"`)
+  }
+  const isLocalhost = ['localhost', '127.0.0.1', '::1'].includes(parsed.hostname)
+  if (isLocalhost) {
+    throw new Error('VITE_API_URL untuk build production tidak boleh menunjuk localhost.')
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new Error(`VITE_API_URL production wajib HTTPS, sekarang: "${raw}"`)
+  }
+}
 
+// https://vite.dev/config/
+export default defineConfig(({ command }) => {
+  validateApiUrl(command)
+  return {
+    base: env.VITE_BASE_PATH
+      ? `${env.VITE_BASE_PATH.replace(/\/?$/, '/')}`
+      : '/',
+    plugins: [react(), tailwindcss()],
+  }
+})

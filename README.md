@@ -13,10 +13,10 @@ Aplikasi ini dilengkapi dengan sistem autentikasi berbasis role, CRUD data kenda
 
 - Workflow **CI** menjalankan `npm ci`, ESLint, production build, serta tes backend pada pull request menuju `main` dan setiap push ke `main`. Required check names: `Lint and build` dan `Backend unit + integration tests`.
 - Workflow **CD** berjalan setelah workflow CI pada `main` selesai sukses, lalu deploy backend terlebih dahulu dan frontend sesudahnya ke Vercel.
-- Deploy hanya proyek frontend ke Vercel dengan Root Directory `frontend`; backend tetap berjalan pada hosting backend yang sudah disiapkan. Isi variabel Vercel `BACKEND_URL` dengan origin backend HTTPS tanpa path, lalu matikan **Automatic Git Deployments** untuk proyek frontend.
+- Deploy hanya proyek frontend ke Vercel dengan Root Directory `frontend`; backend tetap berjalan pada hosting backend yang sudah disiapkan. Isi variabel Vercel `VITE_API_URL` dengan origin backend HTTPS tanpa path (wajib; kosong/bukan HTTPS membuat aplikasi production menolak request dengan pesan konfigurasi), lalu matikan **Automatic Git Deployments** untuk proyek frontend. Opsional: `VITE_WHATSAPP_NUMBER` (format internasional tanpa `+`) untuk tombol Bantuan WhatsApp; kosong berarti tombol tidak ditampilkan.
 - Tambahkan GitHub Actions secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, dan `VERCEL_FRONTEND_PROJECT_ID`. Jangan menaruh nilainya di repository.
 - Environment backend tetap di hosting backend: `NODE_ENV=production`, `DATABASE_URL` dengan `sslmode=verify-full` (+ `DB_CA_CERT_PATH`/`DB_CA_CERT` berisi CA penyedia database), `SESSION_SECRET` acak minimal 32 karakter (placeholder ditolak), `FRONTEND_ORIGIN` dan `APP_BASE_URL` berisi domain frontend, `SESSION_COOKIE_SECURE=true`, `SESSION_SAME_SITE=lax`, serta SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`) agar verifikasi email dan reset password terkirim. Tambahkan `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, dan `SUPABASE_BUCKET` bila memakai upload foto.
-- Frontend production memakai `/api` relatif melalui rewrite ke `BACKEND_URL`. Semua variabel `VITE_*` terlihat di browser dan tidak boleh berisi secret.
+- Frontend production memanggil backend langsung lewat `VITE_API_URL` (HTTPS). Semua variabel `VITE_*` terlihat di browser dan tidak boleh berisi secret.
 
 ## Kredit Foto Armada
 
@@ -50,8 +50,8 @@ Foto kendaraan armada berasal dari Wikimedia Commons. Gambar berlisensi CC BY-SA
 
 ### Deployment ke Vercel
 
-- Ikuti pengaturan proyek dan secrets pada bagian CI/CD. Rewrite frontend meneruskan `/api/*` ke `BACKEND_URL`, lalu fallback mengirim rute SPA ke `index.html`.
-- Karena frontend dan API memakai origin browser yang sama melalui rewrite, cookie sesi production memakai `SESSION_SAME_SITE=lax` dan `SESSION_COOKIE_SECURE=true`.
+- Ikuti pengaturan proyek dan secrets pada bagian CI/CD. `frontend/vercel.json` memakai rewrite modern: fallback SPA mengirim semua rute (termasuk refresh `/admin`) ke `index.html` tanpa menelan aset statis; panggilan API pergi langsung ke `VITE_API_URL`.
+- Karena frontend dan API beda origin, backend wajib mengizinkan origin frontend (`FRONTEND_ORIGIN`) dan cookie sesi production memakai `SESSION_SAME_SITE=none` + `SESSION_COOKIE_SECURE=true` (atau `lax` bila keduanya satu site).
 - Jalankan migrasi secara terpisah pada database target setelah backup dan pemeriksaan perubahan. Workflow deploy tidak menjalankan migrasi otomatis.
 - Akun admin bawaan `admin/admin` tetap aktif apa adanya setelah migrasi (keputusan pemilik; kredensial ini tidak diklaim sudah diamankan). Provisioning akun admin tambahan di atas murni opsional dan tidak mengubah akun bawaan. Akun lama yang sudah ada sebelum migrasi verifikasi email dianggap terverifikasi (tidak terkunci); pendaftar baru wajib verifikasi email sebelum login.
 

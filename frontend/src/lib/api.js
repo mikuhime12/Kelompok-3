@@ -1,4 +1,10 @@
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '');
+import { resolveApiBaseUrl } from './apiConfig';
+
+const { baseUrl: API_BASE_URL, configError: API_CONFIG_ERROR } = resolveApiBaseUrl({
+  viteApiUrl: import.meta.env.VITE_API_URL,
+  isProd: import.meta.env.PROD,
+});
+if (API_CONFIG_ERROR) console.error(`[Rent-Go] ${API_CONFIG_ERROR}`);
 
 export function apiUrl(path) {
   return `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
@@ -6,6 +12,9 @@ export function apiUrl(path) {
 
 // Send the backend session cookie with every API request from the website.
 export function apiFetch(path, options = {}) {
+  if (API_CONFIG_ERROR) {
+    return Promise.reject(new ApiError(API_CONFIG_ERROR, { code: 'API_CONFIG' }));
+  }
   return fetch(apiUrl(path), {
     ...options,
     credentials: 'include',
@@ -39,7 +48,7 @@ export async function apiJson(path, { json, headers, ...options } = {}) {
       ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
     });
   } catch (error) {
-    if (error?.name === 'AbortError') throw error;
+    if (error?.name === 'AbortError' || error instanceof ApiError) throw error;
     throw new ApiError(
       'Tidak dapat terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.',
       { network: true },

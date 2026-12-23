@@ -20,7 +20,7 @@ Setiap endpoint ditandai **TERIMPLEMENTASI** (sudah dipanggil frontend) atau **R
 
 ## Konfigurasi koneksi
 
-- Base URL backend dibaca dari `VITE_API_URL` di `src/lib/api.js`; jika tidak diatur, nilainya `http://localhost:3000`.
+- Base URL backend dibaca dari `VITE_API_URL` di `src/lib/api.js`; di development bila tidak diatur nilainya `http://localhost:3000`, sedangkan build production tanpa `VITE_API_URL` HTTPS menolak request dengan pesan konfigurasi eksplisit (tidak diam-diam ke localhost).
 - Salin `.env.example` menjadi `.env` dan isi `VITE_API_URL` dengan alamat backend yang dipakai.
 - CORS backend mengizinkan origin frontend (default `http://localhost:5173`, dev server Vite). Untuk menghindari masalah CORS, alternatifnya tambahkan proxy di `vite.config.js` agar request `/api/*` diteruskan ke `http://localhost:3000`.
 - Format: `application/json; charset=utf-8`. Selalu kirim header `Content-Type: application/json` pada `POST`/`PATCH`.

@@ -15,11 +15,33 @@ import { HUBS } from './data/hubsData';
 import { apiFetch, apiJson } from './lib/api';
 import { defaultRange } from './lib/datetime';
 import { useApi, useDebounced } from './hooks/useApi';
+import { isAdminRoute as isAdminPath, isKnownRoute, stripBase, withBase } from './lib/routing';
+
+const BASE_PATH = import.meta.env.BASE_URL || '/';
+const currentRoute = () => stripBase(window.location.pathname, BASE_PATH);
+
+// Pulihkan rute dari fallback 404.html (host statis tanpa rewrite, mis.
+// GitHub Pages): refresh /admin diarahkan ke beranda dengan rute tersimpan.
+const initialRoute = () => {
+  try {
+    const redirect = sessionStorage.getItem('rent-go-redirect');
+    if (redirect) {
+      sessionStorage.removeItem('rent-go-redirect');
+      const target = new URL(redirect, window.location.origin);
+      if (target.pathname !== window.location.pathname) {
+        window.history.replaceState(null, '', target.pathname + target.search + target.hash);
+      }
+    }
+  } catch {
+    // penyimpanan browser tidak tersedia
+  }
+  return currentRoute();
+};
 
 export default function App() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [route, setRoute] = useState(() => window.location.pathname);
+  const [route, setRoute] = useState(initialRoute);
   const isLoggedIn = Boolean(user);
   const [authMode, setAuthMode] = useState(() =>
     new URLSearchParams(window.location.search).get('resetToken') ? 'reset' : null,
@@ -47,7 +69,7 @@ export default function App() {
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [isLookupOpen, setIsLookupOpen] = useState(false);
   const canOpenAdmin = user?.role === 'admin';
-  const isAdminRoute = route === '/admin' || route.startsWith('/admin/');
+  const isAdminRoute = isAdminPath(route);
 
   // Data dari backend
   const { data: locationData, error: locationError, loading: locationsLoading } = useApi('/api/locations');
@@ -93,13 +115,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const onPopState = () => setRoute(window.location.pathname);
+    const onPopState = () => setRoute(currentRoute());
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const navigateTo = (path) => {
-    window.history.pushState(null, '', path);
+    window.history.pushState(null, '', withBase(path, BASE_PATH));
     setRoute(path);
     window.scrollTo({ top: 0 });
   };
@@ -234,6 +256,28 @@ export default function App() {
       )}
     </>
   );
+
+  if (!isKnownRoute(route)) {
+    return (
+      <main className="min-h-screen bg-[#faf9fe] text-slate-800 font-sans grid place-items-center p-6">
+        <div className="max-w-md text-center space-y-4">
+          <p className="text-5xl font-extrabold text-[#173c35]">404</p>
+          <h1 className="text-xl font-extrabold text-slate-900">Halaman tidak ditemukan</h1>
+          <p className="text-sm text-slate-500">
+            Alamat <span className="font-mono break-all">{route}</span> tidak ada di Rent-Go.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigateTo('/')}
+            className="inline-flex items-center gap-1.5 bg-[#173c35] hover:bg-[#20564b] text-white text-xs font-bold px-4 py-2.5 rounded-xl transition"
+          >
+            Kembali ke Beranda
+          </button>
+        </div>
+        {authModals}
+      </main>
+    );
+  }
 
   if (isAdminRoute) {
     return (
