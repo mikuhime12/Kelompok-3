@@ -2,12 +2,15 @@ import { Router } from "express";
 import pool from "../db.js";
 import { notFound, sendData, sendList, validationError } from "../lib/http.js";
 import { toWib, vehicleToApi } from "../lib/mappers.js";
-import { ACTIVE_STATUSES_SQL } from "../lib/bookingStatus.js";
+import { activeBookingSql } from "../lib/bookingStatus.js";
+import { catalogLimiter } from "../lib/rateLimit.js";
 import {
+  MAX_PICKUP_AHEAD_DAYS,
   RENTAL_TYPES,
   SLUG_RE,
   VEHICLE_TYPES,
   parseDateTime,
+  escapeLike,
   parsePagination,
   str,
 } from "../lib/validation.js";
@@ -18,8 +21,7 @@ import {
 } from "../lib/availability.js";
 
 const router = Router();
-
-const escapeLike = (s) => s.replace(/[\\%_]/g, "\\$&");
+router.use(catalogLimiter);
 
 /** Baca & validasi pickupAt/returnAt dari query. Keduanya wajib bersamaan. */
 function readRange(query, { required }) {
@@ -40,6 +42,14 @@ function readRange(query, { required }) {
 
   if (pickupAt && returnAt && returnAt <= pickupAt)
     details.push({ field: "returnAt", message: "returnAt harus setelah pickupAt." });
+  if (
+    pickupAt &&
+    pickupAt.getTime() > Date.now() + MAX_PICKUP_AHEAD_DAYS * 86_400_000
+  )
+    details.push({
+      field: "pickupAt",
+      message: `pickupAt maksimal ${MAX_PICKUP_AHEAD_DAYS} hari dari sekarang.`,
+    });
 
   return { range: details.length ? null : { pickupAt, returnAt }, details };
 }
@@ -115,7 +125,7 @@ router.get("/", async (req, res) => {
         SELECT COUNT(*) FROM bookings bk
          WHERE bk.vehicle_id = vl.vehicle_id
            AND bk.location_id = vl.location_id
-           AND bk.status IN (${ACTIVE_STATUSES_SQL})
+           AND ${activeBookingSql('bk')}
            AND bk.pickup_at < ${ret}
            AND bk.return_at > ${pick})`);
     }

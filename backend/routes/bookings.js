@@ -1,9 +1,9 @@
 import { Router } from "express";
-import crypto from "node:crypto";
 import pool from "../db.js";
+import { createToken, hashToken, tokenHashMatches } from "../lib/tokens.js";
 import { ApiError, notFound, sendData, sendList, validationError } from "../lib/http.js";
 import { requireRole } from "../middleware/auth.js";
-import { bookingLimiter, lookupLimiter } from "../lib/rateLimit.js";
+import { bookingLimiter, lookupLimiter, quoteLimiter } from "../lib/rateLimit.js";
 import { bookingToApi, toWib } from "../lib/mappers.js";
 import {
   CANCEL_FREE_HOURS,
@@ -17,6 +17,15 @@ import {
   parseBookingCore,
   str,
 } from "../lib/validation.js";
+import {
+  countActivePending,
+  expireStalePending,
+  hashIp,
+  maxPendingPerAccount,
+  maxPendingPerIp,
+  pendingExpiresAt,
+  pendingTtlMinutes,
+} from "../lib/bookingExpiry.js";
 import {
   assertRentalSupported,
   checkAvailability,
@@ -36,26 +45,23 @@ const CANCELLABLE = ["pending_confirmation", "confirmed"];
 
 // ---------- helper ----------
 
+// Kode akses hanya diterima lewat header X-Booking-Token, tidak lagi
+// lewat query string (?token=...) yang bocor ke log/history browser.
 function readToken(req) {
   const header = req.get("x-booking-token");
-  if (typeof header === "string" && header) return header;
-  return typeof req.query.token === "string" ? req.query.token : "";
+  return typeof header === "string" ? header : "";
 }
 
-// Akses ke booking: token yang benar ATAU pemilik akun yang sedang login.
+// Akses ke booking: token yang benar (dibandingkan dengan hash di DB)
+// ATAU pemilik akun yang sedang login.
 function canAccess(booking, req) {
   if (req.session?.userId && booking.account_id === req.session.userId) return true;
-  return tokenMatches(booking.access_token, readToken(req));
-}
-
-function tokenMatches(expected, given) {
-  const a = Buffer.from(String(expected));
-  const b = Buffer.from(String(given));
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  return tokenHashMatches(booking.access_token_hash, readToken(req));
 }
 
 // GET /api/bookings/mine — histori booking untuk akun client yang sedang login.
 router.get("/mine", ...requireRole("client", "admin"), async (req, res) => {
+  await expireStalePending(pool); // lazy expiry: status terbaca mutakhir
   const { rows } = await pool.query(
     `${BOOKING_SELECT} WHERE b.account_id = $1 ORDER BY b.created_at DESC`,
     [req.user.id]
@@ -115,7 +121,7 @@ function parseCustomer(body) {
 
 // ---------- POST /api/bookings/quote ----------
 
-router.post("/quote", async (req, res) => {
+router.post("/quote", quoteLimiter, async (req, res) => {
   const { details, value } = parseBookingCore(req.body);
   if (details.length) throw validationError(details);
 
@@ -131,10 +137,12 @@ router.post("/quote", async (req, res) => {
 
 // ---------- POST /api/bookings ----------
 
-async function findByIdempotencyKey(key) {
+// Idempotency-Key terikat pemiliknya: akun login, atau IP untuk tamu.
+// Key yang sama dari pemilik berbeda adalah key yang berbeda.
+async function findByIdempotencyKey(scope, key) {
   const { rows } = await pool.query(
-    `${BOOKING_SELECT} WHERE b.idempotency_key = $1`,
-    [key]
+    `${BOOKING_SELECT} WHERE b.idempotency_scope = $1 AND b.idempotency_key = $2`,
+    [scope, key]
   );
   return rows[0] ?? null;
 }
@@ -157,7 +165,9 @@ function replayOrConflict(existing, input, customer) {
       "Idempotency-Key sudah dipakai untuk permintaan yang berbeda."
     );
   }
-  return bookingToApi(existing, { includeToken: true });
+  // Replay tidak mengembalikan accessToken: database hanya menyimpan
+  // hash-nya. Pemilik akun tetap bisa melihat booking lewat /mine.
+  return bookingToApi(existing);
 }
 
 router.post("/", bookingLimiter, async (req, res) => {
@@ -167,10 +177,13 @@ router.post("/", bookingLimiter, async (req, res) => {
 
   const keyHeader = req.get("idempotency-key");
   const idempotencyKey = keyHeader ? keyHeader.trim() : null;
-  if (idempotencyKey !== null && (!idempotencyKey || idempotencyKey.length > 100)) {
+  if (
+    idempotencyKey !== null &&
+    (idempotencyKey.length < 16 || idempotencyKey.length > 100)
+  ) {
     details.push({
       field: "Idempotency-Key",
-      message: "Idempotency-Key harus 1-100 karakter.",
+      message: "Idempotency-Key harus 16-100 karakter (pakai UUID acak).",
     });
   }
   if (details.length) throw validationError(details);
@@ -178,15 +191,77 @@ router.post("/", bookingLimiter, async (req, res) => {
   const input = core.value;
   const customer = cust.value;
 
+  // Booking terikat akun: akun suspended/belum terverifikasi tidak boleh
+  // membuat booking, walau sesinya masih ada. Tamu tetap boleh booking.
+  const accountId = req.session?.userId ?? null;
+  if (accountId) {
+    const { rows } = await pool.query(
+      `SELECT account_status, email_verified_at
+         FROM "daftar_akun" WHERE id = $1`,
+      [accountId]
+    );
+    const account = rows[0];
+    if (!account || account.account_status === "suspended") {
+      throw new ApiError(
+        403,
+        "ACCOUNT_SUSPENDED",
+        "Akun Anda sedang dinonaktifkan dan tidak dapat membuat pemesanan. Hubungi admin."
+      );
+    }
+    if (!account.email_verified_at) {
+      throw new ApiError(
+        403,
+        "EMAIL_NOT_VERIFIED",
+        "Email belum terverifikasi. Verifikasi email Anda sebelum membuat pemesanan."
+      );
+    }
+  }
+  const idempotencyScope = accountId ? `account:${accountId}` : `ip:${req.ip}`;
+
   if (idempotencyKey) {
-    const existing = await findByIdempotencyKey(idempotencyKey);
+    const existing = await findByIdempotencyKey(idempotencyScope, idempotencyKey);
     if (existing) return sendData(res, replayOrConflict(existing, input, customer), 201);
   }
 
+  const ipHash = hashIp(req.ip);
   const client = await pool.connect();
   let bookingId;
+  let accessToken;
   try {
     await client.query("BEGIN");
+
+    // Batas booking pending aktif per akun/IP (#47): serialkan per pemilik
+    // dengan advisory lock agar request bersamaan tidak sama-sama lolos,
+    // sapu yang kedaluwarsa dulu, lalu hitung yang masih aktif.
+    if (accountId) {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+        `pending:account:${accountId}`,
+      ]);
+    }
+    if (ipHash) {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+        `pending:ip:${ipHash}`,
+      ]);
+    }
+    await expireStalePending(client);
+    const pending = await countActivePending(client, { accountId, ipHash });
+    if (accountId && pending.byAccount >= maxPendingPerAccount()) {
+      throw new ApiError(
+        429,
+        "TOO_MANY_PENDING_BOOKINGS",
+        `Anda sudah memiliki ${pending.byAccount} pemesanan menunggu konfirmasi ` +
+          `(maksimal ${maxPendingPerAccount()}). Selesaikan pembayaran atau batalkan salah satunya dulu.`
+      );
+    }
+    if (pending.byIp >= maxPendingPerIp()) {
+      throw new ApiError(
+        429,
+        "TOO_MANY_PENDING_BOOKINGS",
+        `Terlalu banyak pemesanan menunggu konfirmasi dari jaringan ini ` +
+          `(maksimal ${maxPendingPerIp()}). Coba lagi setelah pemesanan sebelumnya ` +
+          `dikonfirmasi, dibatalkan, atau kedaluwarsa (${pendingTtlMinutes()} menit).`
+      );
+    }
 
     const { vehicle, location, days, priceBreakdown } = await prepareBooking(
       client,
@@ -194,16 +269,16 @@ router.post("/", bookingLimiter, async (req, res) => {
       { lock: true }
     );
 
-    const accessToken = crypto.randomBytes(32).toString("hex"); // 64 karakter
-    const accountId = req.session?.userId ?? null;
+    accessToken = createToken(); // 64 karakter hex, dikembalikan sekali ini saja
 
     const inserted = await client.query(
       `INSERT INTO bookings
          (account_id, vehicle_id, location_id, rental_type, pickup_at, return_at, duration_days,
           customer_name, customer_phone,
           vehicle_subtotal, driver_subtotal, discount, total, currency,
-          access_token, idempotency_key)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+          access_token_hash, idempotency_key, idempotency_scope,
+          pending_expires_at, created_ip_hash)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
        RETURNING id`,
       [
         accountId,
@@ -220,8 +295,11 @@ router.post("/", bookingLimiter, async (req, res) => {
         priceBreakdown.discount,
         priceBreakdown.total,
         priceBreakdown.currency,
-        accessToken,
+        hashToken(accessToken),
         idempotencyKey,
+        idempotencyKey ? idempotencyScope : null,
+        pendingExpiresAt().toISOString(),
+        ipHash,
       ]
     );
     bookingId = inserted.rows[0].id;
@@ -232,7 +310,7 @@ router.post("/", bookingLimiter, async (req, res) => {
 
     // Dua request dengan Idempotency-Key sama berpacu: pemenang sudah commit.
     if (err.code === "23505" && idempotencyKey) {
-      const existing = await findByIdempotencyKey(idempotencyKey);
+      const existing = await findByIdempotencyKey(idempotencyScope, idempotencyKey);
       if (existing) return sendData(res, replayOrConflict(existing, input, customer), 201);
     }
     throw err;
@@ -241,7 +319,7 @@ router.post("/", bookingLimiter, async (req, res) => {
   }
 
   const { rows } = await pool.query(`${BOOKING_SELECT} WHERE b.id = $1`, [bookingId]);
-  sendData(res, bookingToApi(rows[0], { includeToken: true }), 201);
+  sendData(res, bookingToApi(rows[0], { accessToken }), 201);
 });
 
 // ---------- GET /api/bookings/:bookingId ----------
@@ -249,6 +327,7 @@ router.post("/", bookingLimiter, async (req, res) => {
 router.get("/:bookingId", lookupLimiter, async (req, res) => {
   const { bookingId } = req.params;
   if (!UUID_RE.test(bookingId)) throw bookingNotFound();
+  await expireStalePending(pool, { bookingId });
 
   const { rows } = await pool.query(`${BOOKING_SELECT} WHERE b.id = $1`, [bookingId]);
   // 404 yang sama untuk "tidak ada" dan "token salah" agar ID tidak bisa ditebak
@@ -277,6 +356,7 @@ router.post("/:bookingId/cancel", lookupLimiter, async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await expireStalePending(client, { bookingId });
 
     const { rows } = await client.query(
       `${BOOKING_SELECT} WHERE b.id = $1 FOR UPDATE OF b`,
@@ -290,7 +370,9 @@ router.post("/:bookingId/cancel", lookupLimiter, async (req, res) => {
       throw new ApiError(
         409,
         "BOOKING_NOT_CANCELLABLE",
-        "Pemesanan dengan status ini tidak dapat dibatalkan."
+        booking.status === "expired"
+          ? "Pemesanan sudah kedaluwarsa karena melewati batas pembayaran/konfirmasi; silakan buat pemesanan baru."
+          : "Pemesanan dengan status ini tidak dapat dibatalkan."
       );
     }
 
@@ -305,7 +387,7 @@ router.post("/:bookingId/cancel", lookupLimiter, async (req, res) => {
 
     await client.query(
       `UPDATE bookings
-          SET status = 'cancelled', cancel_reason = $2, updated_at = now()
+          SET status = 'cancelled', cancel_reason = $2, pending_expires_at = NULL, updated_at = now()
         WHERE id = $1`,
       [bookingId, reason]
     );

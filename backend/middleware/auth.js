@@ -12,7 +12,8 @@ export async function requireAuth(req, res, next) {
     }
 
     const { rows } = await pool.query(
-      `SELECT id, nama, email, role, account_status FROM "daftar_akun" WHERE id = $1`,
+      `SELECT id, nama, email, role, account_status, email_verified_at
+         FROM "daftar_akun" WHERE id = $1`,
       [userId]
     );
     if (!rows[0]) {
@@ -27,7 +28,15 @@ export async function requireAuth(req, res, next) {
         error: { code: "ACCOUNT_SUSPENDED", message: "Akun Anda sedang dinonaktifkan. Hubungi admin." },
       });
     }
-
+    if (!rows[0].email_verified_at) {
+      req.session.destroy(() => {});
+      return res.status(403).json({
+        error: {
+          code: "EMAIL_NOT_VERIFIED",
+          message: "Email belum terverifikasi. Periksa kotak masuk Anda atau kirim ulang email verifikasi.",
+        },
+      });
+    }
     req.user = rows[0];
     return next();
   } catch (error) {

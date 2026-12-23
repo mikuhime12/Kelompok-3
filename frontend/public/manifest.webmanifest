@@ -1,0 +1,14 @@
+{
+  "name": "Rent-Go - Rental Mobil dan Motor",
+  "short_name": "Rent-Go",
+  "description": "Rental mobil dan motor lepas kunci atau dengan supir.",
+  "lang": "id",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f5ef",
+  "theme_color": "#173c35",
+  "icons": [
+    { "src": "/car-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

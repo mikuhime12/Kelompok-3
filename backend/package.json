@@ -1,16 +1,20 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "",
+  "description": "Backend Rent-Go (SRK) - Express + PostgreSQL",
   "type": "module",
-  "main": "db.js",
+  "main": "server.js",
   "scripts": {
     "dev": "node --watch server.js",
-    "test": "node --test test/*.test.js",
     "start": "node server.js",
-    "migrate": "node-pg-migrate --envPath .env",
+    "test": "node --test test/*.test.js",
+    "test:coverage": "node --experimental-test-coverage --test test/*.test.js",
+    "migrate": "node scripts/migrate.js",
+    "migrate-up": "node scripts/migrate.js up",
+    "migrate-down": "node scripts/migrate.js down",
     "seed": "node seed.js",
-    "migrate-up": "node-pg-migrate up --envPath .env"
+    "test:api": "npx --yes httpyac@6.16.7 api.test.http --all",
+    "provision-admin": "node scripts/provision-admin.js"
   },
   "keywords": [],
   "author": "",
@@ -22,9 +26,11 @@
     "dotenv": "^18.0.9",
     "express": "^5.3.0",
     "express-session": "^1.18.2",
+    "node-pg-migrate": "^9.0.0",
+    "nodemailer": "^11.1.0",
     "pg": "^8.23.1"
   },
-  "devDependencies": {
-    "node-pg-migrate": "^9.0.0"
+  "engines": {
+    "node": ">=20"
   }
 }

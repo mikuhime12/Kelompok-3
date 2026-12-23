@@ -9,6 +9,10 @@ export function toWib(date) {
   return new Date(d.getTime() + WIB_MS).toISOString().slice(0, 19) + "+07:00";
 }
 
+// Kolom uang bigint dikembalikan pg sebagai string; ubah ke Number.
+// Nilai maksimum realistis (harga x 90 hari) jauh di bawah 2^53.
+export const money = (value) => (value === null || value === undefined ? value : Number(value));
+
 export function vehicleToApi(row) {
   return {
     id: row.slug,
@@ -24,7 +28,7 @@ export function vehicleToApi(row) {
     seats: row.seats,
     transmission: row.transmission,
     fuel: row.fuel,
-    price: row.price,
+    price: money(row.price),
     priceUnit: row.price_unit,
     // kolom numeric dikembalikan pg sebagai string
     rating: row.rating === null ? null : Number(row.rating),
@@ -51,9 +55,11 @@ export function locationToApi(row) {
 
 /**
  * Baris booking yang sudah di-join dengan vehicles (vehicle_slug, vehicle_name).
- * accessToken hanya disertakan saat booking dibuat.
+ * accessToken (kode akses asli) hanya disertakan sekali saat booking
+ * dibuat; database hanya menyimpan hash-nya, jadi replay idempotency
+ * tidak bisa mengembalikannya lagi.
  */
-export function bookingToApi(row, { includeToken = false } = {}) {
+export function bookingToApi(row, { accessToken = null } = {}) {
   const booking = {
     id: row.id,
     status: row.status,
@@ -64,16 +70,21 @@ export function bookingToApi(row, { includeToken = false } = {}) {
     pickupAt: toWib(row.pickup_at),
     returnAt: toWib(row.return_at),
     durationDays: row.duration_days,
+    paymentStatus: row.payment_status ?? "unpaid",
+    paymentVerified: row.payment_verified ?? false,
+    // Batas booking pending belum dibayar menahan stok; null bila sudah
+    // lunas/dikonfirmasi. Lewat batas ini status menjadi 'expired'.
+    pendingExpiresAt: toWib(row.pending_expires_at),
     priceBreakdown: {
-      vehicleSubtotal: row.vehicle_subtotal,
-      driverSubtotal: row.driver_subtotal,
-      discount: row.discount,
-      total: row.total,
+      vehicleSubtotal: money(row.vehicle_subtotal),
+      driverSubtotal: money(row.driver_subtotal),
+      discount: money(row.discount),
+      total: money(row.total),
       currency: row.currency,
     },
     createdAt: toWib(row.created_at),
   };
   if (row.cancel_reason) booking.cancelReason = row.cancel_reason;
-  if (includeToken) booking.accessToken = row.access_token;
+  if (accessToken) booking.accessToken = accessToken;
   return booking;
 }

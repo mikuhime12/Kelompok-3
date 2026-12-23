@@ -9,23 +9,14 @@ import locationsRouter from "./routes/locations.js";
 import vehiclesRouter from "./routes/vehicles.js";
 import bookingsRouter from "./routes/bookings.js";
 import { apiNotFound, errorHandler } from "./lib/http.js";
+import { runtimeConfig } from "./lib/config.js";
+import { logError, requestContext } from "./lib/logger.js";
 
 const app = express();
-const isProduction = process.env.NODE_ENV === "production";
-const sessionSecret = process.env.SESSION_SECRET;
-if (isProduction && !sessionSecret) {
-  throw new Error("SESSION_SECRET wajib diatur pada environment production.");
-}
-
-if (isProduction && sessionSecret.length < 32) {
-  throw new Error("SESSION_SECRET minimal 32 karakter pada environment production.");
-}
-if (
-  (process.env.SESSION_SAME_SITE || "lax") === "none" &&
-  !(process.env.SESSION_COOKIE_SECURE === "true" || isProduction)
-) {
-  throw new Error("SESSION_SAME_SITE=none mewajibkan SESSION_COOKIE_SECURE=true (dan HTTPS).");
-}
+app.disable("x-powered-by");
+// Konfigurasi production (secret ketat, cookie secure, trust proxy) tidak
+// mati diam-diam bila NODE_ENV lupa diatur: lihat lib/config.js.
+const config = runtimeConfig();
 
 const allowedOrigins = (process.env.FRONTEND_ORIGIN || "http://localhost:5173")
   .split(",")
@@ -33,10 +24,31 @@ const allowedOrigins = (process.env.FRONTEND_ORIGIN || "http://localhost:5173")
   .map((origin) => origin.trim().replace(/\/+$/, ""))
   .filter(Boolean);
 
+// Request-id + log terstruktur per request (tanpa query string/secret).
+app.use(requestContext);
+
+// Security headers (setara helmet untuk API JSON ini) + respons /api tidak
+// boleh disimpan cache bersama/browser: isinya dinamis dan sebagian
+// terautentikasi (sesi, data admin, ketersediaan stok).
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Cross-Origin-Resource-Policy", "same-site");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (req.path.startsWith("/api")) {
+    res.setHeader("Cache-Control", "no-store");
+  }
+  next();
+});
+
 app.use(cors({
   origin(origin, callback) {
     if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
-    return callback(new Error("Origin tidak diizinkan oleh CORS."));
+    const error = new Error("Origin tidak diizinkan oleh CORS.");
+    error.status = 403;
+    error.code = "CORS_ORIGIN_NOT_ALLOWED";
+    return callback(error);
   },
   credentials: true,
 }));
@@ -55,11 +67,11 @@ app.use((req, res, next) => {
 
 app.use(express.json({ limit: "100kb" }));
 
-if (isProduction) app.set("trust proxy", 1);
+if (config.trustProxy !== false) app.set("trust proxy", config.trustProxy);
 const PgSessionStore = connectPgSimple(session);
 app.use(session({
   name: "rentgo.sid",
-  secret: sessionSecret || "rent-go-development-only-change-this-secret",
+  secret: config.sessionSecret,
   store: new PgSessionStore({
     pool,
     tableName: "user_sessions",
@@ -69,24 +81,59 @@ app.use(session({
   resave: false,
   saveUninitialized: false,
   rolling: true,
-  proxy: isProduction,
+  proxy: config.trustProxy !== false,
   cookie: {
     httpOnly: true,
-    secure: process.env.SESSION_COOKIE_SECURE === "true" || isProduction,
-    sameSite: process.env.SESSION_SAME_SITE || "lax",
+    secure: config.cookieSecure,
+    sameSite: config.sameSite,
     path: "/",
     maxAge: 8 * 60 * 60 * 1000,
   },
 }));
 
-// Tes server dan koneksi database
-app.get("/", async (_req, res) => {
+// Health check bermakna (#48):
+// - GET /healthz  liveness: proses hidup (tanpa DB) -> 200.
+// - GET /readyz   readiness: DB menjawab SELECT 1 dalam 2 detik -> 200,
+//   selain itu 503. Ini yang dipakai healthCheckPath Render, jadi trafik
+//   hanya diarahkan ke instance yang benar-benar bisa melayani.
+// - GET /         kompatibilitas lama (teks), mengikuti hasil readiness.
+async function checkDatabase() {
+  let timer;
   try {
-    await pool.query("SELECT 1");
+    await Promise.race([
+      pool.query("SELECT 1"),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Database timeout")), 2000);
+      }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+app.get("/healthz", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ data: { status: "ok", uptimeSeconds: Math.round(process.uptime()) } });
+});
+
+app.get("/readyz", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const dbOk = await checkDatabase();
+  if (!dbOk) logError(req, "readiness_failed", new Error("Database tidak menjawab"));
+  res.status(dbOk ? 200 : 503).json({
+    data: { status: dbOk ? "ready" : "not_ready", database: dbOk ? "ok" : "error" },
+  });
+});
+
+app.get("/", async (req, res) => {
+  if (await checkDatabase()) {
     res.send("Backend Rent-Go aktif dan PostgreSQL terhubung!");
-  } catch (error) {
-    console.error("Database error:", error.message);
-    res.status(500).send("Backend aktif, tetapi database gagal terhubung.");
+  } else {
+    logError(req, "database_unreachable", new Error("Database gagal terhubung"));
+    res.status(503).send("Backend aktif, tetapi database gagal terhubung.");
   }
 });
 

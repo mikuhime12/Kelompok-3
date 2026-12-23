@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Rent-Go</title>
+    <script>
+      // Fallback SPA untuk host statis tanpa rewrite (mis. GitHub Pages):
+      // simpan rute yang diminta, kembali ke beranda, aplikasi memulihkannya.
+      // Di Vercel file ini tidak terpakai karena rewrite di vercel.json.
+      (function () {
+        var path = window.location.pathname;
+        var adminAt = path.indexOf('/admin');
+        var base = adminAt > 0 ? path.slice(0, adminAt + 1) : '/';
+        try {
+          sessionStorage.setItem(
+            'rent-go-redirect',
+            path + window.location.search + window.location.hash
+          );
+        } catch (e) { /* penyimpanan tidak tersedia */ }
+        window.location.replace(base);
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>

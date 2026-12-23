@@ -1,0 +1,742 @@
+# ============================================================================
+# Rent-Go — Test otomatis SEMUA endpoint backend (auth #28/#46, pembayaran/expiry #47)
+# ----------------------------------------------------------------------------
+# Cara menjalankan (dari atas ke bawah / run-all, urutan sudah aman):
+#
+#   1. Pastikan database sudah termigrasi + ter-seed, lalu backend jalan
+#      dengan token dev khusus test lokal (agar verifikasi/reset bisa
+#      diuji tanpa SMTP; opsi ini tidak berpengaruh di production):
+#        cd backend
+#        npm run migrate-up
+#        npm run seed
+#        ALLOW_DEV_AUTH_TOKENS=true npm start   # http://localhost:3000
+#      Di Windows PowerShell: $env:ALLOW_DEV_AUTH_TOKENS="true"; npm start
+#   2. Jalankan semua request sekaligus dengan httpyac:
+#        npm run test:api   (httpyac terpaku versi, 49 request)
+#      atau buka file ini di VS Code dengan ekstensi "httpyac" lalu
+#      klik "Send All Requests" / jalankan satu per satu dari atas.
+#
+# Catatan:
+# - Assertion memakai blok script httpyac {{ test(...) }}; tiap request
+#   gagal (merah) bila status/isi respons tidak sesuai harapan.
+# - Sesi login (cookie) diteruskan otomatis antar-request oleh httpyac.
+#   Alurnya: publik -> register+verifikasi+login user test -> reset &
+#   ganti password -> booking -> login admin -> endpoint admin -> cancel
+#   booking -> logout.
+# - Data yang dibuat: 1 user test unik (email pakai timestamp), 1 booking
+#   yang di akhir dibatalkan, 1 kendaraan test yang di akhir di-soft-delete.
+#   Role/status user test dikembalikan seperti semula; matriks izin role
+#   dikirim balik persis seperti hasil GET (tidak mengubah izin apa pun).
+# - Rate limit backend: register maks 5/jam, login maks 10/15 menit, dan
+#   email verifikasi/reset maks 5/jam per IP+email, jadi jangan menjalankan
+#   run-all berkali-kali dalam waktu singkat.
+# - Endpoint upload foto ada di bagian paling bawah sebagai request MANUAL
+#   (dikomentari) karena butuh file gambar contoh + Supabase Storage.
+# ============================================================================
+
+@baseUrl = http://localhost:3000
+@cityId = jakarta
+@vehicleId = toyota-avanza
+@pickupAt = {{$datetime iso8601 7 d}}
+@returnAt = {{$datetime iso8601 8 d}}
+
+### 01. Health check — GET /
+GET {{baseUrl}}/
+{{
+  test("health 200", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+  });
+}}
+
+### 02. Daftar hub — GET /api/locations
+GET {{baseUrl}}/api/locations
+{{
+  test("locations 200 dan ada hub jakarta", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    const hubs = response.parsedBody.data;
+    if (!Array.isArray(hubs) || hubs.length === 0) throw new Error("data hub kosong");
+    if (!hubs.some((h) => h.id === "jakarta")) throw new Error("hub jakarta tidak ada");
+  });
+}}
+
+### 03. Peta semua hub — GET /api/locations/map
+GET {{baseUrl}}/api/locations/map
+{{
+  test("map semua hub 200, tile OpenStreetMap", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    const data = response.parsedBody.data;
+    if (!Array.isArray(data.hubs) || data.hubs.length === 0) throw new Error("hubs kosong");
+    if (!data.map.tileUrl.includes("tile.openstreetmap.org")) throw new Error("tileUrl bukan OSM");
+    if (typeof data.hubs[0].vehicleCount !== "number") throw new Error("vehicleCount tidak ada");
+  });
+}}
+
+### 04. Peta satu hub — GET /api/locations/:locationId/map
+GET {{baseUrl}}/api/locations/{{cityId}}/map
+{{
+  test("map hub jakarta 200 dengan koordinat", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    const data = response.parsedBody.data;
+    if (data.location.id !== "jakarta") throw new Error("location.id bukan jakarta");
+    if (typeof data.map.latitude !== "number") throw new Error("latitude bukan angka");
+    if (typeof data.map.longitude !== "number") throw new Error("longitude bukan angka");
+  });
+}}
+
+### 05. Daftar kendaraan — GET /api/vehicles
+GET {{baseUrl}}/api/vehicles?cityId={{cityId}}&type=car&page=1&limit=20
+{{
+  test("vehicles 200 dan tidak kosong", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (!Array.isArray(response.parsedBody.data) || response.parsedBody.data.length === 0)
+      throw new Error("daftar kendaraan kosong (sudah seed?)");
+    if (!(response.parsedBody.meta.total > 0)) throw new Error("meta.total tidak > 0");
+  });
+}}
+
+### 06. Detail kendaraan — GET /api/vehicles/:vehicleId
+GET {{baseUrl}}/api/vehicles/{{vehicleId}}
+{{
+  test("detail kendaraan 200", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.data.id !== "toyota-avanza") throw new Error("id kendaraan beda");
+  });
+}}
+
+### 07. Ketersediaan kendaraan — GET /api/vehicles/:vehicleId/availability
+GET {{baseUrl}}/api/vehicles/{{vehicleId}}/availability?cityId={{cityId}}&pickupAt={{pickupAt}}&returnAt={{returnAt}}&rentalType=self
+{{
+  test("availability 200", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (typeof response.parsedBody.data.available !== "boolean") throw new Error("available bukan boolean");
+    if (response.parsedBody.data.cityId !== "jakarta") throw new Error("cityId beda");
+  });
+}}
+
+### 08. Quote harga booking — POST /api/bookings/quote
+POST {{baseUrl}}/api/bookings/quote
+Content-Type: application/json
+
+{
+  "vehicleId": "{{vehicleId}}",
+  "cityId": "{{cityId}}",
+  "rentalType": "self",
+  "pickupAt": "{{pickupAt}}",
+  "returnAt": "{{returnAt}}"
+}
+{{
+  test("quote 200, tersedia, total harga > 0", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode + " " + JSON.stringify(response.parsedBody));
+    const data = response.parsedBody.data;
+    if (data.available !== true) throw new Error("kendaraan tidak tersedia pada tanggal test");
+    if (!(data.priceBreakdown.total > 0)) throw new Error("total harga tidak > 0");
+    if (data.durationDays !== 2) throw new Error("durationDays harus 2, dapat " + data.durationDays);
+  });
+}}
+
+### 09. Register user test unik — POST /api/register
+POST {{baseUrl}}/api/register
+Content-Type: application/json
+
+{
+  "nama": "User Test API",
+  "email": "test-api-{{$timestamp}}@example.com",
+  "password": "password-test-123"
+}
+{{
+  test("register 201 role client belum terverifikasi", () => {
+    if (response.statusCode !== 201) throw new Error("HTTP " + response.statusCode + " " + JSON.stringify(response.parsedBody));
+    if (response.parsedBody.user.role !== "client") throw new Error("role bukan client");
+    if (response.parsedBody.user.emailVerified !== false) throw new Error("user baru harusnya belum terverifikasi");
+    if (!response.parsedBody.devVerificationToken)
+      throw new Error("devVerificationToken kosong; jalankan backend dengan ALLOW_DEV_AUTH_TOKENS=true");
+  });
+  exports.testUserId = response.parsedBody.user.id;
+  exports.testEmail = response.parsedBody.user.email;
+  exports.verifyToken = response.parsedBody.devVerificationToken;
+}}
+
+### 09a. Login sebelum verifikasi harus ditolak — POST /api/login (403)
+POST {{baseUrl}}/api/login
+Content-Type: application/json
+
+{
+  "email": "{{testEmail}}",
+  "password": "password-test-123"
+}
+{{
+  test("login belum terverifikasi 403 EMAIL_NOT_VERIFIED", () => {
+    if (response.statusCode !== 403) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.error.code !== "EMAIL_NOT_VERIFIED") throw new Error("kode error beda");
+  });
+}}
+
+### 09b. Kirim ulang verifikasi — POST /api/resend-verification
+POST {{baseUrl}}/api/resend-verification
+Content-Type: application/json
+
+{
+  "email": "{{testEmail}}"
+}
+{{
+  test("resend verifikasi 200 + token dev baru", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (!response.parsedBody.devVerificationToken) throw new Error("token dev kosong");
+  });
+  exports.verifyToken = response.parsedBody.devVerificationToken;
+}}
+
+### 09c. Verifikasi email — POST /api/verify-email
+POST {{baseUrl}}/api/verify-email
+Content-Type: application/json
+
+{
+  "token": "{{verifyToken}}"
+}
+{{
+  test("verify email 200", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode + " " + JSON.stringify(response.parsedBody));
+  });
+}}
+
+### 10. Login user test — POST /api/login
+POST {{baseUrl}}/api/login
+Content-Type: application/json
+
+{
+  "email": "{{testEmail}}",
+  "password": "password-test-123"
+}
+{{
+  test("login client 200", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.user.id !== testUserId) throw new Error("user id beda");
+  });
+}}
+
+### 11. Profil sesi login — GET /api/me
+GET {{baseUrl}}/api/me
+{{
+  test("me client 200", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.user.email !== testEmail) throw new Error("email me beda");
+  });
+}}
+
+### 11a. Lupa password — POST /api/forgot-password
+POST {{baseUrl}}/api/forgot-password
+Content-Type: application/json
+
+{
+  "email": "{{testEmail}}"
+}
+{{
+  test("forgot password 200 generik + token dev", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (!response.parsedBody.devResetToken) throw new Error("devResetToken kosong");
+  });
+  exports.resetToken = response.parsedBody.devResetToken;
+}}
+
+### 11b. Reset password — POST /api/reset-password
+POST {{baseUrl}}/api/reset-password
+Content-Type: application/json
+
+{
+  "token": "{{resetToken}}",
+  "newPassword": "password-reset-123"
+}
+{{
+  test("reset password 200", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode + " " + JSON.stringify(response.parsedBody));
+  });
+}}
+
+### 11c. Login lagi setelah reset (sesi lama mati) — POST /api/login
+POST {{baseUrl}}/api/login
+Content-Type: application/json
+
+{
+  "email": "{{testEmail}}",
+  "password": "password-reset-123"
+}
+{{
+  test("login password hasil reset 200", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.user.id !== testUserId) throw new Error("user id beda");
+  });
+}}
+
+### 11d. Ganti password saat login — POST /api/change-password
+POST {{baseUrl}}/api/change-password
+Content-Type: application/json
+
+{
+  "currentPassword": "password-reset-123",
+  "newPassword": "password-test-123"
+}
+{{
+  test("ganti password sukarela 200 tanpa penanda wajib ganti", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode + " " + JSON.stringify(response.parsedBody));
+    if ("mustChangePassword" in response.parsedBody.user) throw new Error("mustChangePassword tidak boleh ada lagi");
+    if ("passwordChangeRequired" in response.parsedBody.user) throw new Error("passwordChangeRequired tidak boleh ada lagi");
+  });
+}}
+
+### 12. Histori booking saya (masih kosong) — GET /api/bookings/mine
+GET {{baseUrl}}/api/bookings/mine
+{{
+  test("bookings mine 200 berupa daftar", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (!Array.isArray(response.parsedBody.data)) throw new Error("data bukan daftar");
+  });
+}}
+
+### 12a. Idempotency-Key terlalu pendek ditolak — POST /api/bookings (422)
+POST {{baseUrl}}/api/bookings
+Content-Type: application/json
+Idempotency-Key: pendek
+
+{
+  "vehicleId": "{{vehicleId}}",
+  "cityId": "{{cityId}}",
+  "rentalType": "self",
+  "pickupAt": "{{pickupAt}}",
+  "returnAt": "{{returnAt}}",
+  "customer": {
+    "name": "User Test API",
+    "phone": "+6281234567890"
+  }
+}
+{{
+  test("idempotency key pendek 422", () => {
+    if (response.statusCode !== 422) throw new Error("HTTP " + response.statusCode);
+  });
+}}
+
+### 13. Buat booking — POST /api/bookings (dengan Idempotency-Key)
+POST {{baseUrl}}/api/bookings
+Content-Type: application/json
+Idempotency-Key: test-api-{{$guid}}
+
+{
+  "vehicleId": "{{vehicleId}}",
+  "cityId": "{{cityId}}",
+  "rentalType": "self",
+  "pickupAt": "{{pickupAt}}",
+  "returnAt": "{{returnAt}}",
+  "customer": {
+    "name": "User Test API",
+    "phone": "+6281234567890"
+  }
+}
+{{
+  test("create booking 201 pending + accessToken", () => {
+    if (response.statusCode !== 201) throw new Error("HTTP " + response.statusCode + " " + JSON.stringify(response.parsedBody));
+    const data = response.parsedBody.data;
+    if (data.status !== "pending_confirmation") throw new Error("status bukan pending_confirmation");
+    if (!data.accessToken || data.accessToken.length !== 64) throw new Error("accessToken tidak valid");
+    if (!data.pendingExpiresAt) throw new Error("pendingExpiresAt tidak ada (expiry pending #47)");
+    if (data.paymentStatus !== "unpaid") throw new Error("paymentStatus awal bukan unpaid");
+  });
+  exports.bookingId = response.parsedBody.data.id;
+  exports.bookingToken = response.parsedBody.data.accessToken;
+}}
+
+### 14. Detail booking via token — GET /api/bookings/:bookingId
+GET {{baseUrl}}/api/bookings/{{bookingId}}
+X-Booking-Token: {{bookingToken}}
+{{
+  test("get booking 200 id cocok", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.data.id !== bookingId) throw new Error("booking id beda");
+  });
+}}
+
+### 15. Login admin bawaan — POST /api/login (admin/admin dari migrasi 1799)
+POST {{baseUrl}}/api/login
+Content-Type: application/json
+
+{
+  "email": "admin",
+  "password": "admin"
+}
+{{
+  test("login admin/admin 200 role admin tanpa pemaksaan ganti password", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode + " (sudah migrate-up?)");
+    if (response.parsedBody.user.role !== "admin") throw new Error("role bukan admin");
+    if (response.parsedBody.user.emailVerified !== true) throw new Error("admin bawaan harusnya terverifikasi (grandfather)");
+    if ("mustChangePassword" in response.parsedBody.user) throw new Error("mustChangePassword tidak boleh ada lagi");
+    if ("passwordChangeRequired" in response.parsedBody.user) throw new Error("passwordChangeRequired tidak boleh ada lagi");
+  });
+}}
+
+### 16. Izin efektif admin — GET /api/admin/me/permissions
+GET {{baseUrl}}/api/admin/me/permissions
+{{
+  test("permissions admin lengkap (9 izin)", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    const data = response.parsedBody.data;
+    if (data.role !== "admin") throw new Error("role bukan admin");
+    if (!data.permissions.includes("dashboard.view")) throw new Error("dashboard.view tidak ada");
+    if (data.permissions.length !== 9) throw new Error("izin admin harus 9, dapat " + data.permissions.length);
+  });
+}}
+
+### 17. Dashboard admin — GET /api/admin/dashboard
+GET {{baseUrl}}/api/admin/dashboard
+{{
+  test("dashboard 200 ada totals", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    const totals = response.parsedBody.data.totals;
+    if (!(totals.users >= 2)) throw new Error("totals.users tidak masuk akal");
+    if (!Array.isArray(response.parsedBody.data.monthlyStatistics)) throw new Error("monthlyStatistics tidak ada");
+  });
+}}
+
+### 18. Daftar pengguna (cari user test) — GET /api/admin/users
+GET {{baseUrl}}/api/admin/users?role=client&q={{testEmail}}&page=1&limit=20
+{{
+  test("users 200 memuat user test", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (!response.parsedBody.data.some((u) => u.id === testUserId)) throw new Error("user test tidak ditemukan");
+  });
+}}
+
+### 19. Detail pengguna — GET /api/admin/users/:id
+GET {{baseUrl}}/api/admin/users/{{testUserId}}
+{{
+  test("detail user 200 ada recentBookings", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    const data = response.parsedBody.data;
+    if (data.id !== testUserId) throw new Error("id user beda");
+    if (!Array.isArray(data.recentBookings) || data.recentBookings.length === 0)
+      throw new Error("recentBookings kosong, booking test harusnya tercatat");
+  });
+}}
+
+### 20. Ubah role user test jadi admin — PATCH /api/admin/users/:id/role
+PATCH {{baseUrl}}/api/admin/users/{{testUserId}}/role
+Content-Type: application/json
+
+{
+  "role": "admin"
+}
+{{
+  test("role user test jadi admin", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.data.role !== "admin") throw new Error("role tidak berubah");
+  });
+}}
+
+### 21. Kembalikan role user test jadi client — PATCH /api/admin/users/:id/role
+PATCH {{baseUrl}}/api/admin/users/{{testUserId}}/role
+Content-Type: application/json
+
+{
+  "role": "client"
+}
+{{
+  test("role user test kembali client", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.data.role !== "client") throw new Error("role tidak kembali client");
+  });
+}}
+
+### 22. Nonaktifkan user test — PATCH /api/admin/users/:id/status
+PATCH {{baseUrl}}/api/admin/users/{{testUserId}}/status
+Content-Type: application/json
+
+{
+  "status": "suspended"
+}
+{{
+  test("status user test suspended", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.data.account_status !== "suspended") throw new Error("status tidak suspended");
+  });
+}}
+
+### 23. Aktifkan lagi user test — PATCH /api/admin/users/:id/status
+PATCH {{baseUrl}}/api/admin/users/{{testUserId}}/status
+Content-Type: application/json
+
+{
+  "status": "active"
+}
+{{
+  test("status user test active lagi", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.data.account_status !== "active") throw new Error("status tidak active");
+  });
+}}
+
+### 24. Matriks role & izin — GET /api/admin/roles
+GET {{baseUrl}}/api/admin/roles
+{{
+  test("roles 200 katalog 9 izin", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    const data = response.parsedBody.data;
+    if (data.permissions.length !== 9) throw new Error("katalog izin harus 9");
+    if (!Array.isArray(data.roles.client)) throw new Error("roles.client bukan daftar");
+    if (data.roles.admin.length !== 9) throw new Error("izin admin harus 9");
+  });
+  // Simpan izin client saat ini untuk dikirim balik apa adanya di request 25.
+  exports.clientPermissions = JSON.stringify(response.parsedBody.data.roles.client);
+}}
+
+### 25. Simpan matriks izin (nilai sama persis) — PUT /api/admin/roles
+PUT {{baseUrl}}/api/admin/roles
+Content-Type: application/json
+
+{
+  "roles": {
+    "client": {{clientPermissions}}
+  }
+}
+{{
+  test("put roles 200 izin client tidak berubah", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    const after = JSON.stringify(response.parsedBody.data.roles.client);
+    if (after !== clientPermissions) throw new Error("izin client berubah: " + after);
+  });
+}}
+
+### 26. Daftar kendaraan admin — GET /api/admin/vehicles
+GET {{baseUrl}}/api/admin/vehicles
+{{
+  test("admin vehicles 200 memuat toyota-avanza + stocks", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    const found = response.parsedBody.data.find((v) => v.id === "toyota-avanza");
+    if (!found) throw new Error("toyota-avanza tidak ada");
+    if (!Array.isArray(found.stocks)) throw new Error("stocks tidak ada");
+  });
+}}
+
+### 27. Tambah kendaraan test — POST /api/admin/vehicles
+POST {{baseUrl}}/api/admin/vehicles
+Content-Type: application/json
+
+{
+  "id": "mobil-test-{{$timestamp}}",
+  "name": "Mobil Test API",
+  "category": "Mobil",
+  "type": "car",
+  "year": "2024",
+  "description": "Kendaraan sementara untuk test otomatis api.test.http",
+  "seats": "5 Kursi",
+  "transmission": "Matic",
+  "fuel": "Bensin",
+  "price": 300000,
+  "priceUnit": "/ hari",
+  "supportsSelf": true,
+  "supportsDriver": true,
+  "stocks": [
+    { "locationId": "{{cityId}}", "stock": 1 }
+  ]
+}
+{{
+  test("create vehicle 201 aktif dengan stok jakarta", () => {
+    if (response.statusCode !== 201) throw new Error("HTTP " + response.statusCode + " " + JSON.stringify(response.parsedBody));
+    const data = response.parsedBody.data;
+    if (data.active !== true) throw new Error("kendaraan test tidak aktif");
+    if (!data.stocks.some((s) => s.locationId === "jakarta" && s.stock === 1)) throw new Error("stok jakarta tidak tercatat");
+  });
+  exports.testVehicleSlug = response.parsedBody.data.id;
+}}
+
+### 28. Ubah kendaraan test — PATCH /api/admin/vehicles/:slug
+PATCH {{baseUrl}}/api/admin/vehicles/{{testVehicleSlug}}
+Content-Type: application/json
+
+{
+  "name": "Mobil Test API (Diubah)",
+  "price": 325000
+}
+{{
+  test("patch vehicle 200 harga berubah", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.data.price !== 325000) throw new Error("harga tidak berubah");
+    if (response.parsedBody.data.name !== "Mobil Test API (Diubah)") throw new Error("nama tidak berubah");
+  });
+}}
+
+### 29. Hapus kendaraan test (soft delete) — DELETE /api/admin/vehicles/:slug
+DELETE {{baseUrl}}/api/admin/vehicles/{{testVehicleSlug}}
+{{
+  test("delete vehicle 204", () => {
+    if (response.statusCode !== 204) throw new Error("HTTP " + response.statusCode);
+  });
+}}
+
+### 30. Daftar transaksi admin (cari booking test) — GET /api/admin/bookings
+GET {{baseUrl}}/api/admin/bookings?q={{bookingId}}&page=1&limit=20
+{{
+  test("admin bookings 200 memuat booking test", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (!response.parsedBody.data.some((b) => b.id === bookingId)) throw new Error("booking test tidak ditemukan");
+  });
+}}
+
+### 31. Detail transaksi — GET /api/admin/bookings/:id
+GET {{baseUrl}}/api/admin/bookings/{{bookingId}}
+{{
+  test("detail transaksi 200", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.data.id !== bookingId) throw new Error("booking id beda");
+    if (response.parsedBody.data.vehicle_id !== "toyota-avanza") throw new Error("vehicle_id beda");
+  });
+}}
+
+### 32. Tandai pembayaran lunas — PATCH /api/admin/bookings/:id/payment
+PATCH {{baseUrl}}/api/admin/bookings/{{bookingId}}/payment
+Content-Type: application/json
+
+{
+  "paymentStatus": "paid",
+  "paymentMethod": "Transfer Bank",
+  "reference": "API-TEST-{{$guid}}"
+}
+{{
+  test("payment paid", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.data.payment_status !== "paid") throw new Error("payment_status bukan paid");
+    if (response.parsedBody.data.payment_method !== "Transfer Bank") throw new Error("payment_method beda");
+    if (response.parsedBody.data.payment_verified !== true) throw new Error("payment_verified bukan true");
+    const audit = response.parsedBody.data.payment;
+    if (!audit || audit.entry_type !== "payment" || !audit.reference || !audit.paid_at || !audit.recorded_by) {
+      throw new Error("audit pembayaran tidak lengkap: " + JSON.stringify(audit));
+    }
+  });
+}}
+
+### 33. Konfirmasi booking — PATCH /api/admin/bookings/:id/status
+PATCH {{baseUrl}}/api/admin/bookings/{{bookingId}}/status
+Content-Type: application/json
+
+{
+  "status": "confirmed"
+}
+{{
+  test("status booking confirmed", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.data.status !== "confirmed") throw new Error("status bukan confirmed");
+  });
+}}
+
+### 34. Laporan transaksi — GET /api/admin/reports/transactions
+GET {{baseUrl}}/api/admin/reports/transactions?q={{bookingId}}
+{{
+  test("laporan 200 memuat booking test + summary", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    const data = response.parsedBody.data;
+    if (!data.rows.some((b) => b.id === bookingId)) throw new Error("booking test tidak ada di laporan");
+    if (!(data.summary.transactions >= 1)) throw new Error("summary.transactions tidak masuk akal");
+    if (!data.meta || data.meta.total !== data.summary.transactions) throw new Error("meta laporan tidak konsisten");
+    if (data.meta.truncated !== false) throw new Error("laporan 1 booking tidak boleh truncated");
+    if (!(data.summary.paid >= 1)) throw new Error("summary.paid tidak menghitung pembayaran terverifikasi");
+  });
+}}
+
+### 35. Batalkan booking via token — POST /api/bookings/:bookingId/cancel
+POST {{baseUrl}}/api/bookings/{{bookingId}}/cancel
+Content-Type: application/json
+X-Booking-Token: {{bookingToken}}
+
+{
+  "reason": "Pembatalan otomatis dari api.test.http"
+}
+{{
+  test("cancel booking 200 status cancelled", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode + " " + JSON.stringify(response.parsedBody));
+    if (response.parsedBody.data.status !== "cancelled") throw new Error("status bukan cancelled");
+  });
+}}
+
+### 35a. Tandai lunas booking cancelled harus ditolak — PATCH /api/admin/bookings/:id/payment (409)
+PATCH {{baseUrl}}/api/admin/bookings/{{bookingId}}/payment
+Content-Type: application/json
+
+{
+  "paymentStatus": "paid",
+  "paymentMethod": "Tunai"
+}
+{{
+  test("paid pada cancelled 409", () => {
+    if (response.statusCode !== 409) throw new Error("HTTP " + response.statusCode + ", harusnya 409");
+    if (response.parsedBody.error.code !== "INVALID_PAYMENT_TRANSITION") throw new Error("kode error beda");
+  });
+}}
+
+### 35b. Refund booking batal yang sudah lunas — PATCH /api/admin/bookings/:id/payment
+PATCH {{baseUrl}}/api/admin/bookings/{{bookingId}}/payment
+Content-Type: application/json
+
+{
+  "paymentStatus": "refunded",
+  "paymentMethod": "Transfer Bank",
+  "reference": "API-TEST-REFUND-{{$guid}}"
+}
+{{
+  test("refund 200 + audit refund", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode + " " + JSON.stringify(response.parsedBody));
+    if (response.parsedBody.data.payment_status !== "refunded") throw new Error("payment_status bukan refunded");
+    if (response.parsedBody.data.payment.entry_type !== "refund") throw new Error("audit bukan refund");
+  });
+}}
+
+### 36. Logout — POST /api/logout
+POST {{baseUrl}}/api/logout
+{{
+  test("logout 204", () => {
+    if (response.statusCode !== 204) throw new Error("HTTP " + response.statusCode);
+  });
+}}
+
+### 37. Me setelah logout harus ditolak — GET /api/me (401)
+GET {{baseUrl}}/api/me
+{{
+  test("me tanpa sesi 401", () => {
+    if (response.statusCode !== 401) throw new Error("HTTP " + response.statusCode + ", harusnya 401");
+  });
+}}
+
+### 38. Token booking via query string ditolak — GET /api/bookings/:bookingId?token= (404, setelah logout)
+GET {{baseUrl}}/api/bookings/{{bookingId}}?token={{bookingToken}}
+{{
+  test("query token 404", () => {
+    if (response.statusCode !== 404) throw new Error("HTTP " + response.statusCode + ", harusnya 404");
+  });
+}}
+
+### 39. Token booking via header tetap diterima — GET /api/bookings/:bookingId (200)
+GET {{baseUrl}}/api/bookings/{{bookingId}}
+X-Booking-Token: {{bookingToken}}
+{{
+  test("header token 200", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.data.id !== bookingId) throw new Error("booking id beda");
+  });
+}}
+
+# ============================================================================
+# MANUAL / OPSIONAL — Upload foto kendaraan
+# POST /api/admin/uploads/vehicle-photo
+# ----------------------------------------------------------------------------
+# Tidak ikut run-all karena butuh file gambar contoh dan Supabase Storage
+# terkonfigurasi di backend/.env (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+# bucket publik "vehicle-photos"). Tanpa konfigurasi itu endpoint menjawab
+# 503 STORAGE_NOT_CONFIGURED.
+#
+# Cara menjalankan terpisah:
+#   1. Login admin dulu (request 15 di atas).
+#   2. Siapkan file gambar JPG/PNG/WebP maks 2 MB, mis. backend/contoh.jpg
+#   3. Hapus tanda komentar (#) pada blok di bawah, sesuaikan nama file,
+#      lalu jalankan request ini saja. Respons sukses: 201 { data: { url } }.
+#
+# ### Upload foto kendaraan — POST /api/admin/uploads/vehicle-photo
+# POST {{baseUrl}}/api/admin/uploads/vehicle-photo
+# Content-Type: image/jpeg
+#
+# < ./contoh.jpg
+# ============================================================================

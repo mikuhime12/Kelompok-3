@@ -4,8 +4,8 @@ Halaman ini merangkum milestone pengembangan. Milestone yang sama juga dibuat di
 
 ## M1 — Fondasi & Autentikasi ✅ Selesai
 
-- Struktur repo: frontend React + Vite (`src/`) dan backend Express (`backend/`)
-- Register & login dengan role (client, perental, admin), sesi tersimpan di database
+- Struktur repo: frontend React + Vite (`frontend/`) dan backend Express (`backend/`) di branch `feat/perbarui-fe` (`main` masih struktur lama)
+- Register & login dengan role (client, admin), sesi tersimpan di database
 - Skema PostgreSQL + migrasi + seed di Supabase
 - CI dasar (lint, build, tes backend) lewat GitHub Actions
 
@@ -19,17 +19,23 @@ Halaman ini merangkum milestone pengembangan. Milestone yang sama juga dibuat di
 - Dashboard admin: statistik, CRUD kendaraan, ubah status booking, ubah role pengguna
 - Foto kendaraan di Supabase Storage
 
-## M3 — Perbaikan UX & Keamanan 🎯 Berjalan
+## M3 — Perbaikan UX & Keamanan ✅ Selesai di `feat/perbarui-fe`
 
-- [ ] Halaman admin menjadi halaman/route tersendiri, bukan modal yang menimpa halaman client
-- [ ] Verifikasi email saat pendaftaran (akun tidak langsung aktif sebelum email terverifikasi)
-- [ ] Peta terpadu semua hub dalam satu peta (endpoint `GET /api/locations/map` + komponen peta gabungan)
-- [ ] Sinkronisasi `API_CONTRACT.md` dengan implementasi backend saat ini
-- [ ] Perbarui deskripsi repo agar sesuai proyek SRK
+- [x] Halaman admin menjadi route tersendiri `/admin` (bukan modal)
+- [x] Verifikasi email saat pendaftaran + reset/ganti password
+- [x] Peta terpadu semua hub (`GET /api/locations/map`, Leaflet/OpenStreetMap)
+- [x] Sinkronisasi `API_CONTRACT.md`, `DATABASE.md`, README dengan implementasi (#32)
+- [ ] Perbarui deskripsi repo GitHub agar sesuai proyek SRK (manual oleh pemilik repo di Settings; masih tertulis website upload light novel)
+- [x] Audit FE/BE #44–#48 sisi kode: SPA fallback, test frontend, keamanan sesi/token, expiry + pembayaran teraudit, operasional (logging/audit/Sentry no-op/health/rate limit)
 
-## M4 — Deployment & Monitoring ⏳ Berikutnya
+Catatan: akun bawaan `admin`/`admin` tetap dipakai apa adanya sesuai
+keputusan pemilik (tidak diklaim sudah diamankan).
 
-- [ ] Deploy frontend ke Vercel dan backend ke Render (saat ini CD masih ke GitHub Pages)
-- [ ] Monitoring error dengan Sentry untuk frontend dan backend
-- [ ] Dokumentasi cara deploy & variabel lingkungan yang dibutuhkan
-- [ ] Ulasan keamanan sebelum rilis: rate limiting, cookie sesi, dan hak akses Storage
+## M4 — Deployment & Monitoring 🎯 Sisi kode siap, akun deploy menunggu pemilik
+
+- [x] Konfigurasi Vercel (`frontend/vercel.json`) + Render (`render.yaml`) + panduan `docs/DEPLOY.md`
+- [x] Sentry frontend + backend sisi kode via DSN env (no-op bila kosong)
+- [x] Dokumentasi deploy & variabel lingkungan (`docs/DEPLOY.md`, `.env.example`)
+- [ ] Buat project Vercel/Render/Supabase/Sentry, isi env rahasia, smoke test production (pemilik repo; issue #33)
+- [ ] Push manual workflow usulan `docs/ci-usulan/` (CI branch fitur + test FE + coverage + audit; CD menghentikan GitHub Pages) oleh pemilik repo
+- [ ] Putuskan branch deploy final / merge `feat/perbarui-fe` ke `main`

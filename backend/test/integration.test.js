@@ -16,6 +16,8 @@ before(async () => {
   if (!DB_URL) return;
   process.env.DATABASE_URL = DB_URL;
   process.env.NODE_ENV = "test";
+  // Token verifikasi/reset dikembalikan di respons khusus test lokal.
+  process.env.ALLOW_DEV_AUTH_TOKENS = "true";
   const { default: app } = await import("../app.js");
   ({ default: pool } = await import("../db.js"));
   await new Promise((resolve) => { server = app.listen(0, resolve); });
@@ -54,11 +56,25 @@ const wib = (daysAhead, hour = "09:00") =>
 const email = () => `t${Date.now()}${Math.floor(Math.random() * 1e4)}@test.local`;
 
 async function newClientUser() {
+  // Tes integrasi membuat banyak akun dari IP yang sama; reset limiter
+  // in-memory antar-pembuatan user (perilaku limiter diuji terpisah).
+  const { loginLimiter, registerLimiter } = await import("../lib/rateLimit.js");
+  loginLimiter.reset();
+  registerLimiter.reset();
   const c = new Client();
   const e = email();
-  assert.equal((await c.req("POST", "/api/register", { json: { nama: "Penguji", email: e, password: "rahasia-123" } })).status, 201);
+  const registered = await c.req("POST", "/api/register", { json: { nama: "Penguji", email: e, password: "rahasia-123" } });
+  assert.equal(registered.status, 201);
+  assert.equal(registered.body.user.emailVerified, false);
+  // Pendaftar baru belum bisa login sebelum verifikasi email.
+  assert.equal((await c.req("POST", "/api/login", { json: { email: e, password: "rahasia-123" } })).status, 403);
+  assert.equal(
+    (await c.req("POST", "/api/verify-email", { json: { token: registered.body.devVerificationToken } })).status,
+    200
+  );
   const login = await c.req("POST", "/api/login", { json: { email: e, password: "rahasia-123" } });
   assert.equal(login.status, 200);
+  assert.equal(login.body.user.emailVerified, true);
   return { c, email: e, user: login.body.user };
 }
 
@@ -120,6 +136,20 @@ test("booking: quote, idempotency, riwayat akun, akses token, dan pembatalan", {
   const replay = await c.req("POST", "/api/bookings", { json: bookingBody(pickup, ret), headers: { "Idempotency-Key": key } });
   assert.equal(replay.status, 201);
   assert.equal(replay.body.data.id, booking.id);
+  // Replay tidak mengembalikan kode akses; DB hanya menyimpan hash-nya.
+  assert.equal(replay.body.data.accessToken, undefined);
+  const { createHash } = await import("node:crypto");
+  const stored = await pool.query("SELECT access_token_hash FROM bookings WHERE id = $1", [booking.id]);
+  assert.notEqual(stored.rows[0].access_token_hash, booking.accessToken);
+  assert.equal(
+    stored.rows[0].access_token_hash,
+    createHash("sha256").update(booking.accessToken).digest("hex")
+  );
+  // Idempotency-Key terlalu pendek ditolak.
+  assert.equal(
+    (await c.req("POST", "/api/bookings", { json: bookingBody(pickup, ret), headers: { "Idempotency-Key": "pendek" } })).status,
+    422
+  );
 
   const conflict = await c.req("POST", "/api/bookings", { json: bookingBody(pickup, ret, "081299998888"), headers: { "Idempotency-Key": key } });
   assert.equal(conflict.status, 409);
@@ -131,6 +161,11 @@ test("booking: quote, idempotency, riwayat akun, akses token, dan pembatalan", {
   assert.equal((await guest.req("GET", `/api/bookings/${booking.id}`, { headers: { "x-booking-token": booking.accessToken } })).status, 200);
   assert.equal((await guest.req("GET", `/api/bookings/${booking.id}`, { headers: { "x-booking-token": "salah" } })).status, 404);
   assert.equal((await guest.req("GET", `/api/bookings/${booking.id}`)).status, 404);
+  // Token via query string tidak lagi diterima (bocor ke log).
+  assert.equal(
+    (await guest.req("GET", `/api/bookings/${booking.id}?token=${booking.accessToken}`)).status,
+    404
+  );
 
   const cancelled = await c.req("POST", `/api/bookings/${booking.id}/cancel`, { json: { reason: "tes" } });
   assert.equal(cancelled.status, 200);
@@ -206,8 +241,8 @@ test("admin: izin role, status akun, pembayaran, dan laporan", { skip }, async (
   const cloneUser = async (role) => {
     const e = email();
     const { rows } = await pool.query(
-      `INSERT INTO daftar_akun (nama, email, password_hash, role)
-       SELECT 'Penguji', $1, password_hash, $2 FROM daftar_akun WHERE id = $3
+      `INSERT INTO daftar_akun (nama, email, password_hash, role, email_verified_at)
+       SELECT 'Penguji', $1, password_hash, $2, now() FROM daftar_akun WHERE id = $3
        RETURNING id, nama, email, role`,
       [e, role, admin.user.id]
     );
@@ -221,13 +256,27 @@ test("admin: izin role, status akun, pembayaran, dan laporan", { skip }, async (
   const client = await cloneUser("client");
 
   // Akun admin bawaan dari migrasi: email "admin", password "admin".
+  // Simulasikan DB lama yang sempat ditandai must_change_password=true
+  // (migrasi 1800): penanda itu tidak boleh memblokir apa pun lagi.
+  await pool.query(
+    "UPDATE daftar_akun SET must_change_password = true WHERE LOWER(email) = 'admin'"
+  );
   const bawaan = new Client();
   const loginBawaan = await bawaan.req("POST", "/api/login", {
     json: { email: "admin", password: "admin" },
   });
   assert.equal(loginBawaan.status, 200);
   assert.equal(loginBawaan.body.user.role, "admin");
+  // Akun lama terverifikasi (grandfather) dan login admin/admin tetap
+  // jalan apa adanya tanpa penanda/pemaksaan ganti password.
+  assert.equal(loginBawaan.body.user.emailVerified, true);
+  assert.equal("mustChangePassword" in loginBawaan.body.user, false);
+  assert.equal("passwordChangeRequired" in loginBawaan.body.user, false);
   assert.equal((await bawaan.req("GET", "/api/admin/dashboard")).status, 200);
+  assert.equal((await bawaan.req("GET", "/api/me")).status, 200);
+  await pool.query(
+    "UPDATE daftar_akun SET must_change_password = false WHERE LOWER(email) = 'admin'"
+  );
 
   // Role hanya admin & client: client tanpa izin tidak bisa masuk admin.
   const perms = await client.c.req("GET", "/api/admin/me/permissions");
@@ -299,7 +348,7 @@ test("admin: izin role, status akun, pembayaran, dan laporan", { skip }, async (
   const bookingId = b.body.data.id;
   try {
     const pay = await admin.c.req("PATCH", `/api/admin/bookings/${bookingId}/payment`, {
-      json: { paymentStatus: "paid", paymentMethod: "QRIS" },
+      json: { paymentStatus: "paid", paymentMethod: "QRIS", reference: "QRIS-INTEGRATION" },
     });
     assert.equal(pay.status, 200);
     assert.equal(pay.body.data.payment_status, "paid");
@@ -316,6 +365,199 @@ test("admin: izin role, status akun, pembayaran, dan laporan", { skip }, async (
     // Client tanpa izin reports.export tidak bisa mengambil laporan.
     assert.equal((await client.c.req("GET", "/api/admin/reports/transactions")).status, 403);
   } finally {
+    await pool.query("DELETE FROM payments WHERE booking_id = $1", [bookingId]);
     await pool.query("DELETE FROM bookings WHERE id = $1", [bookingId]);
+  }
+});
+
+test("peta terpadu semua hub memakai tile OpenStreetMap gratis", { skip }, async () => {
+  const c = new Client();
+  const res = await c.req("GET", "/api/locations/map");
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(res.body.data.hubs));
+  assert.ok(res.body.data.hubs.length >= 5);
+  for (const hub of res.body.data.hubs) {
+    assert.equal(typeof hub.latitude, "number");
+    assert.equal(typeof hub.longitude, "number");
+    assert.equal(typeof hub.vehicleCount, "number");
+  }
+  assert.match(res.body.data.map.tileUrl, /tile\.openstreetmap\.org/);
+  assert.ok(Array.isArray(res.body.data.map.bounds));
+});
+
+test("auth: verifikasi email, kirim ulang, ganti dan reset password", { skip }, async () => {
+  const { loginLimiter, registerLimiter, emailActionLimiter, tokenLimiter } =
+    await import("../lib/rateLimit.js");
+  for (const limiter of [loginLimiter, registerLimiter, emailActionLimiter, tokenLimiter]) {
+    limiter.reset();
+  }
+
+  const c = new Client();
+  const e = email();
+  const registered = await c.req("POST", "/api/register", {
+    json: { nama: "Verifikasi", email: e, password: "rahasia-123" },
+  });
+  assert.equal(registered.status, 201);
+  assert.equal(registered.body.user.emailVerified, false);
+
+  // Belum terverifikasi: login ditolak dengan kode khusus.
+  const blocked = await c.req("POST", "/api/login", { json: { email: e, password: "rahasia-123" } });
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.body.error.code, "EMAIL_NOT_VERIFIED");
+
+  // Token salah ditolak; kirim ulang generik + token baru (token lama hangus).
+  assert.equal((await c.req("POST", "/api/verify-email", { json: { token: "salah" } })).status, 400);
+  const resent = await c.req("POST", "/api/resend-verification", { json: { email: e } });
+  assert.equal(resent.status, 200);
+  assert.ok(resent.body.devVerificationToken);
+  assert.equal(
+    (await c.req("POST", "/api/verify-email", { json: { token: registered.body.devVerificationToken } })).status,
+    400
+  );
+  assert.equal(
+    (await c.req("POST", "/api/verify-email", { json: { token: resent.body.devVerificationToken } })).status,
+    200
+  );
+  // Token sekali pakai.
+  assert.equal(
+    (await c.req("POST", "/api/verify-email", { json: { token: resent.body.devVerificationToken } })).status,
+    400
+  );
+  // Kirim ulang untuk email tak dikenal tetap 200 generik (anti-enumerasi).
+  assert.equal(
+    (await c.req("POST", "/api/resend-verification", { json: { email: "tidak-ada@test.local" } })).status,
+    200
+  );
+
+  assert.equal((await c.req("POST", "/api/login", { json: { email: e, password: "rahasia-123" } })).status, 200);
+
+  // Ganti password: password lama salah, password sama, lalu berhasil.
+  assert.equal(
+    (await c.req("POST", "/api/change-password", { json: { currentPassword: "salah", newPassword: "baru-12345" } })).status,
+    401
+  );
+  assert.equal(
+    (await c.req("POST", "/api/change-password", { json: { currentPassword: "rahasia-123", newPassword: "rahasia-123" } })).status,
+    400
+  );
+  const changed = await c.req("POST", "/api/change-password", {
+    json: { currentPassword: "rahasia-123", newPassword: "baru-12345" },
+  });
+  assert.equal(changed.status, 200);
+  assert.equal("mustChangePassword" in changed.body.user, false);
+  assert.equal((await c.req("GET", "/api/me")).status, 200);
+
+  const relogin = new Client();
+  assert.equal((await relogin.req("POST", "/api/login", { json: { email: e, password: "rahasia-123" } })).status, 401);
+  assert.equal((await relogin.req("POST", "/api/login", { json: { email: e, password: "baru-12345" } })).status, 200);
+
+  // Reset password via token email: sesi lama mati, password lama mati.
+  const forgot = await c.req("POST", "/api/forgot-password", { json: { email: e } });
+  assert.equal(forgot.status, 200);
+  assert.ok(forgot.body.devResetToken);
+  assert.equal(
+    (await c.req("POST", "/api/forgot-password", { json: { email: "tidak-ada@test.local" } })).status,
+    200
+  );
+  assert.equal(
+    (await c.req("POST", "/api/reset-password", { json: { token: forgot.body.devResetToken, newPassword: "reset-12345" } })).status,
+    200
+  );
+  assert.equal(
+    (await c.req("POST", "/api/reset-password", { json: { token: forgot.body.devResetToken, newPassword: "reset-12345" } })).status,
+    400
+  );
+  assert.equal((await c.req("GET", "/api/me")).status, 401);
+  assert.equal((await relogin.req("GET", "/api/me")).status, 401);
+  const afterReset = new Client();
+  assert.equal((await afterReset.req("POST", "/api/login", { json: { email: e, password: "baru-12345" } })).status, 401);
+  assert.equal((await afterReset.req("POST", "/api/login", { json: { email: e, password: "reset-12345" } })).status, 200);
+});
+
+test("booking: akun suspended tidak bisa membuat booking terikat akun", { skip }, async () => {
+  const { loginLimiter, registerLimiter } = await import("../lib/rateLimit.js");
+  loginLimiter.reset();
+  registerLimiter.reset();
+  const { c, user } = await newClientUser();
+  await pool.query("UPDATE daftar_akun SET account_status = 'suspended' WHERE id = $1", [user.id]);
+  try {
+    const res = await c.req("POST", "/api/bookings", { json: bookingBody(wib(60), wib(61)) });
+    assert.equal(res.status, 403);
+    assert.equal(res.body.error.code, "ACCOUNT_SUSPENDED");
+  } finally {
+    await pool.query("UPDATE daftar_akun SET account_status = 'active' WHERE id = $1", [user.id]);
+  }
+});
+
+test("admin: admin aktif terakhir tidak bisa di-demote/dinonaktifkan", { skip }, async () => {
+  const { loginLimiter, registerLimiter } = await import("../lib/rateLimit.js");
+  loginLimiter.reset();
+  registerLimiter.reset();
+  const { c, user } = await newClientUser();
+  await pool.query("UPDATE daftar_akun SET role = 'admin' WHERE id = $1", [user.id]);
+
+  // Nonaktifkan sementara semua admin aktif lain agar user ini satu-satunya.
+  const others = await pool.query(
+    `UPDATE daftar_akun SET account_status = 'suspended'
+      WHERE role = 'admin' AND account_status = 'active' AND id <> $1
+      RETURNING id`,
+    [user.id]
+  );
+  try {
+    const demote = await c.req("PATCH", `/api/admin/users/${user.id}/role`, { json: { role: "client" } });
+    assert.equal(demote.status, 409);
+    assert.equal(demote.body.error.code, "LAST_ADMIN");
+    const suspend = await c.req("PATCH", `/api/admin/users/${user.id}/status`, { json: { status: "suspended" } });
+    assert.equal(suspend.status, 409);
+  } finally {
+    if (others.rows.length) {
+      await pool.query(
+        "UPDATE daftar_akun SET account_status = 'active' WHERE id = ANY($1::int[])",
+        [others.rows.map((r) => r.id)]
+      );
+    }
+    await pool.query("UPDATE daftar_akun SET role = 'client' WHERE id = $1", [user.id]);
+  }
+});
+
+test("provision-admin: membuat admin tambahan tanpa mengubah admin bawaan", { skip }, async () => {
+  const { loginLimiter } = await import("../lib/rateLimit.js");
+  loginLimiter.reset();
+  const { provisionAdmin } = await import("../lib/provisionAdmin.js");
+  const adminEmail = email();
+  const { account, created } = await provisionAdmin(pool, {
+    email: adminEmail,
+    password: "password-provision-kuat-123",
+    nama: "Admin Provision",
+  });
+  try {
+    assert.equal(created, true);
+    assert.equal(account.role, "admin");
+    const c = new Client();
+    const login = await c.req("POST", "/api/login", {
+      json: { email: adminEmail, password: "password-provision-kuat-123" },
+    });
+    assert.equal(login.status, 200);
+    assert.equal(login.body.user.emailVerified, true);
+    assert.equal("mustChangePassword" in login.body.user, false);
+    assert.equal((await c.req("GET", "/api/admin/dashboard")).status, 200);
+    await assert.rejects(
+      provisionAdmin(pool, { email: email(), password: "admin" }),
+      /minimal 12/
+    );
+    // Provisioning tidak boleh mengubah akun bawaan sama sekali.
+    await assert.rejects(
+      provisionAdmin(pool, { email: "admin", password: "password-provision-kuat-123" }),
+      /tidak boleh "admin"/
+    );
+    const bawaan = new Client();
+    const loginBawaan = await bawaan.req("POST", "/api/login", {
+      json: { email: "admin", password: "admin" },
+    });
+    assert.equal(loginBawaan.status, 200);
+    assert.equal(loginBawaan.body.user.role, "admin");
+    assert.equal((await bawaan.req("GET", "/api/admin/dashboard")).status, 200);
+  } finally {
+    await pool.query("DELETE FROM daftar_akun WHERE id = $1", [account.id]);
   }
 });

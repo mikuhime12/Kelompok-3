@@ -9,12 +9,50 @@ Descriptions: SRK adalah aplikasi berbasis web yang digunakan untuk memudahkan p
 
 Aplikasi ini dilengkapi dengan sistem autentikasi berbasis role, CRUD data kendaraan, pencarian dan filtering, validasi data, dashboard analitik, serta penyimpanan foto kendaraan menggunakan cloud storage.
 
-## CI/CD
+## Struktur & menjalankan lokal
 
-- Workflow **CI** menjalankan `npm ci`, ESLint, dan production build pada pull request menuju `main` serta setiap push ke `main`.
-- Workflow **CD** membangun aplikasi dan menerbitkan folder `dist` ke GitHub Pages setelah push ke `main`. Workflow ini juga dapat dijalankan manual dari tab **Actions**.
-- Untuk deployment pertama, buka **Settings → Pages** pada repository GitHub dan pilih **GitHub Actions** sebagai build and deployment source. Pastikan repository mengizinkan workflow Actions berjalan.
-- Base path untuk aset Vite diatur otomatis dari konfigurasi GitHub Pages.
+- `frontend/` — React + Vite (halaman client + halaman `/admin`).
+- `backend/` — Express + PostgreSQL (`backend/API_CONTRACT.md` kontrak API,
+  `backend/DATABASE.md` skema).
+- `docs/` — `DEPLOY.md` (Vercel + Render + Supabase + Sentry),
+  `OPERASIONAL.md` (logging, audit, rate limit, health), 
+  `PEMBAYARAN-DAN-EXPIRY.md`, `CATATAN-AUDIT.md`, `MILESTONES.md`,
+  `ci-usulan/` (usulan workflow, menunggu push manual pemilik repo).
+- `render.yaml` — Blueprint backend Render; `frontend/vercel.json` —
+  rewrite SPA Vercel (refresh `/admin` tidak 404).
+
+Lokal: salin `backend/.env.example` → `backend/.env` dan
+`frontend/.env.example` → `frontend/.env`, lalu:
+
+```bash
+cd backend && npm install && npm run migrate-up && npm run seed && npm start
+cd frontend && npm install && npm run dev
+```
+
+## CI/CD & deploy
+
+- Workflow **CI** saat ini (`.github/workflows/ci.yml`) menjalankan lint,
+  build, dan tes backend pada push/PR ke `main`. Usulan perluasan (CI di
+  semua branch fitur, tes frontend, coverage threshold, `npm audit`) ada
+  di `docs/ci-usulan/` dan **menunggu push manual pemilik repo** karena
+  Muse GitHub App tidak punya izin Workflows — perintah persis di
+  `docs/ci-usulan/README.md`. Dependabot mingguan sudah aktif
+  (`.github/dependabot.yml`).
+- Workflow **CD** saat ini masih men-deploy frontend ke GitHub Pages.
+  Deploy production yang disiapkan: frontend **Vercel** (Root Directory
+  `frontend`, env `VITE_API_URL` = URL backend HTTPS) + backend
+  **Render** (Blueprint `render.yaml`, health check `/readyz`, migrasi
+  otomatis sebelum start) + database/storage **Supabase** + **Sentry**
+  opsional via DSN env (no-op bila kosong). Langkah persis, daftar env,
+  dan smoke test: `docs/DEPLOY.md`. Sisi kode siap; akun deploy dan env
+  rahasia diisi pemilik di dashboard masing-masing.
+- Semua variabel `VITE_*` terlihat di browser dan tidak boleh berisi
+  secret. Env backend production antara lain `NODE_ENV=production`,
+  `DATABASE_URL` (`sslmode=verify-full` + `DB_CA_CERT`), `SESSION_SECRET`
+  acak ≥ 32 karakter (placeholder ditolak), `FRONTEND_ORIGIN` +
+  `APP_BASE_URL` = domain frontend, `SESSION_SAME_SITE=none` +
+  `SESSION_COOKIE_SECURE=true` (beda domain), SMTP untuk email
+  verifikasi/reset, dan `SUPABASE_*` untuk unggah foto.
 
 ## Kredit Foto Armada
 
@@ -39,28 +77,38 @@ Foto kendaraan armada berasal dari Wikimedia Commons. Gambar berlisensi CC BY-SA
 ## Menjalankan dengan Supabase (database hosting)
 
 1. Buat project di Supabase, lalu ambil connection string: **Project Settings → Database → Connection string**.
-   Gunakan **Session pooler** (port 5432). Tambahkan `?sslmode=no-verify` di akhir URL agar migrasi bisa terhubung lewat SSL.
+   Gunakan **Session pooler** (port 5432) dan tambahkan `?sslmode=verify-full` di akhir URL. Unduh sertifikat CA di **Project Settings → Database → SSL Configuration**, simpan sebagai file PEM di mesin/server (jangan commit), lalu isi `DB_CA_CERT_PATH` (atau `DB_CA_CERT`) di `backend/.env`. Tanpa CA yang cocok koneksi SSL ditolak; `sslmode=no-verify` hanya fallback eksplisit lewat `DB_SSL_ALLOW_NO_VERIFY=true` dan tidak disarankan untuk production.
 2. Salin `backend/.env.example` menjadi `backend/.env`, isi `DATABASE_URL`, `SESSION_SECRET`, dan `FRONTEND_ORIGIN`.
-3. Di folder `backend`: `npm install`, `npm run migrate -- up`, lalu `npm run seed`.
+3. Di folder `backend`: `npm install`, `npm run migrate-up`, lalu `npm run seed` (seed production tidak menimpa data yang sudah ada).
    Migrasi terakhir mengaktifkan Row Level Security agar tabel tidak terbuka lewat API publik Supabase.
-4. Jalankan backend: `npm start` (folder `backend`), frontend: `npm run dev` (folder root).
-5. Akun admin pertama: daftar lewat website, lalu ubah role di SQL Editor Supabase:
-   `UPDATE daftar_akun SET role = 'admin' WHERE email = 'email-anda@contoh.com';`
+4. Jalankan backend: `npm start` (folder `backend`), frontend: `npm run dev` (folder `frontend`).
+5. Akun admin bawaan adalah `admin`/`admin` dari migrasi 1799 dan, sesuai keputusan pemilik, tetap dipakai apa adanya di lokal maupun production: tidak ada pemaksaan ganti password, banner wajib, atau pemblokiran API. Ganti password tersedia sebagai opsi sukarela lewat menu **Ganti Password** setelah login. Bila operator ingin akun admin tambahan, provision secara opsional tanpa menaruh password di kode: atur `ADMIN_EMAIL` (email lain, bukan `admin`) dan `ADMIN_PASSWORD` di environment sementara/secret manager operator, lalu jalankan `npm run provision-admin` dari folder `backend`; bersihkan variabel setelah selesai. Password akun tambahan harus unik, kuat, minimal 12 karakter, dan tidak dimasukkan ke command yang tercatat. Provisioning tidak menonaktifkan atau mengubah akun bawaan `admin/admin`.
 
-### Deployment (frontend GitHub Pages + backend di hosting terpisah)
+### Deployment (Vercel + Render)
 
-- GitHub → Settings → Secrets and variables → Actions → **Variables** → tambahkan `VITE_API_URL` (URL backend `https://...`, tanpa garis miring akhir).
-- Backend production: `NODE_ENV=production`, `FRONTEND_ORIGIN=https://<akun>.github.io`, `SESSION_SAME_SITE=none`, `SESSION_COOKIE_SECURE=true`, `SESSION_SECRET` acak ≥ 32 karakter. Backend wajib HTTPS.
+Ikuti `docs/DEPLOY.md`: frontend Vercel (Root Directory `frontend`,
+`VITE_API_URL` HTTPS, rewrite SPA di `frontend/vercel.json`), backend
+Render lewat `render.yaml` (migrasi otomatis, health check `/readyz`),
+database/storage Supabase, Sentry opsional. Karena frontend dan API beda
+domain, cookie sesi production memakai `SESSION_SAME_SITE=none` +
+`SESSION_COOKIE_SECURE=true` dan `FRONTEND_ORIGIN` harus persis domain
+frontend (origin lain ditolak 403). Akun admin bawaan `admin/admin`
+tetap aktif apa adanya setelah migrasi (keputusan pemilik; tidak diklaim
+sudah diamankan).
 
 ## Cakupan fitur
 
 | Fitur | Status |
 |---|---|
-| Autentikasi berbasis role (client, perental, admin), sesi di database, rate limiting login/registrasi | ✅ |
+| Autentikasi berbasis role (client, admin), sesi di database, rate limiting login/registrasi | ✅ |
+| Verifikasi email pendaftar baru, kirim ulang verifikasi, lupa/reset password via tautan email, ganti password saat login (client & admin) | ✅ (pengiriman email perlu env SMTP; tanpa SMTP tautan hanya masuk log server di development) |
 | Daftar armada, pencarian, filter kota/jenis/kategori/tanggal (stok dicek server) | ✅ |
 | Pemesanan nyata ke server (harga, ketersediaan, idempotency), riwayat akun, pembatalan | ✅ |
 | Cek status & pembatalan pesanan tanpa akun (nomor pesanan + kode akses, menu **Cek Pesanan**) | ✅ |
-| Dashboard admin: ringkasan statistik, CRUD kendaraan, ubah status booking, ubah role pengguna | ✅ |
+| Halaman admin `/admin`: dashboard statistik, pengguna, role & izin per endpoint, CRUD kendaraan + stok, transaksi, laporan ekspor Excel/PDF | ✅ |
+| Peta terpadu semua hub (Leaflet + OpenStreetMap gratis) | ✅ |
+| Booking pending kedaluwarsa otomatis (default 2 jam) + pembayaran manual teraudit/state machine | ✅ (payment gateway belum terintegrasi; lihat `docs/PEMBAYARAN-DAN-EXPIRY.md`) |
+| Observability: log JSON terstruktur + request-id, audit log admin, health `/healthz`+`/readyz`, graceful shutdown, Sentry via DSN env (no-op bila kosong) | ✅ (lihat `docs/OPERASIONAL.md`) |
 | Foto kendaraan di cloud storage (Supabase Storage) atau URL gambar | ✅ (perlu konfigurasi di bawah) |
 | Validasi data di server (422 dengan rincian per field) | ✅ |
 
@@ -73,8 +121,17 @@ Foto kendaraan armada berasal dari Wikimedia Commons. Gambar berlisensi CC BY-SA
 
 ## Pengujian
 
-- `cd backend && npm test` menjalankan tes unit; tes integrasi (login, role, booking, idempotency, stok habis, admin) otomatis dilewati bila `TEST_DATABASE_URL` kosong.
+- `cd backend && npm test` menjalankan tes unit (termasuk konfigurasi production/SSL/token); tes integrasi (login, verifikasi email, reset/ganti password, role, booking, idempotency, stok habis, admin, provisioning) otomatis dilewati bila `TEST_DATABASE_URL` kosong.
+- `cd backend && npm run test:api` menjalankan `api.test.http` (49 request) melawan backend lokal yang sudah termigrasi+seed dan dijalankan dengan `ALLOW_DEV_AUTH_TOKENS=true` agar alur verifikasi/reset bisa diuji tanpa SMTP (opsi ini tidak berpengaruh di production).
 - Menjalankan tes integrasi lokal: buat database kosong, jalankan migrasi + seed ke database itu, lalu
   `TEST_DATABASE_URL=postgres://user:pass@localhost:5432/rentgo_test npm test`.
   Jangan arahkan ke database produksi: tes membuat akun/pesanan uji (pesanan dibatalkan setelah tes).
-- Workflow CI menjalankan lint, build, dan seluruh tes backend (termasuk integrasi) dengan PostgreSQL service.
+- `cd frontend && npm test` menjalankan tes frontend; `npm run lint` dan `npm run build` untuk lint/build. `cd backend && npm run test:coverage` untuk coverage backend.
+- Workflow CI menjalankan lint, build, dan tes backend (integrasi dengan PostgreSQL service) pada push/PR ke `main`; perluasan ke branch fitur + tes frontend + coverage + audit menunggu push manual usulan di `docs/ci-usulan/`.
+
+## Catatan keamanan operasional
+
+- Pembatas login/registrasi dan beberapa endpoint memakai memori proses. Ini sesuai hanya untuk satu instance. Sebelum menjalankan backend pada beberapa instance atau fungsi serverless, pindahkan counter ke Redis/Upstash atau tabel PostgreSQL dengan operasi atomik dan masa kedaluwarsa agar pembatas tetap konsisten lintas instance.
+- Akun bawaan `admin/admin` tetap dipakai apa adanya sesuai keputusan pemilik, di lokal maupun production, tanpa pemaksaan ganti password. Ini berarti kredensial bawaan tersebut **tidak** diamankan oleh aplikasi; ganti password hanya tersedia sebagai opsi sukarela lewat menu **Ganti Password**. Operator dapat pula membuat akun admin tambahan secara opsional dengan `npm run provision-admin` (`ADMIN_EMAIL` email lain + `ADMIN_PASSWORD` dari secret manager/environment sementara; bersihkan environment setelahnya) — provisioning tidak menonaktifkan atau mengubah akun bawaan.
+- Konfigurasi production tidak mati diam-diam: secret placeholder/fallback ditolak, `SESSION_COOKIE_SECURE=false` ditolak, dan bila `NODE_ENV` kosong tetapi ada sinyal production (origin https non-localhost/database remote/cookie secure) backend memperlakukannya sebagai production. SSL database remote diverifikasi penuh secara bawaan; `no-verify` hanya lewat opt-in eksplisit `DB_SSL_ALLOW_NO_VERIFY=true`.
+- Kode akses booking hanya disimpan sebagai hash SHA-256 dan hanya diterima lewat header `X-Booking-Token` (bukan query string); replay Idempotency-Key (minimal 16 karakter, terikat akun/IP) tidak mengembalikan kode akses. Token verifikasi/reset juga disimpan sebagai hash, sekali pakai, dan kedaluwarsa (24 jam/1 jam).
