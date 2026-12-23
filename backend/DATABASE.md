@@ -7,7 +7,7 @@ Hasil review dan revisi struktur (migrasi `1797000000000_revisi-struktur-relasi.
 ```mermaid
 erDiagram
     daftar_akun ||--o{ bookings : "account_id (opsional, SET NULL)"
-    daftar_akun ||--o{ vehicles : "owner_id (perental, SET NULL)"
+    daftar_akun ||--o{ vehicles : "owner_id (opsional, SET NULL)"
     vehicles ||--o{ vehicle_locations : "vehicle_id (CASCADE)"
     locations ||--o{ vehicle_locations : "location_id (CASCADE)"
     vehicle_locations ||--o{ bookings : "(vehicle_id, location_id) RESTRICT"
@@ -27,7 +27,7 @@ erDiagram
 |---|---|---|
 | vehicles ↔ locations | **Many-to-many** | Tabel perantara `vehicle_locations`, PK komposit `(vehicle_id, location_id)`, atribut `stock` |
 | daftar_akun → bookings | One-to-many | `bookings.account_id` nullable (booking tamu) |
-| daftar_akun → vehicles | One-to-many | `vehicles.owner_id` nullable (role `perental`) — **baru** |
+| daftar_akun → vehicles | One-to-many | `vehicles.owner_id` nullable |
 | vehicle_locations → bookings | One-to-many | FK komposit `(vehicle_id, location_id)` — **baru** |
 
 ## Ringkasan perubahan
@@ -39,7 +39,7 @@ erDiagram
 
 **Ditambah**
 - FK komposit `bookings(vehicle_id, location_id) → vehicle_locations`: booking tidak bisa menunjuk kendaraan di hub yang tidak punya stoknya.
-- `vehicles.owner_id → daftar_akun`: role `perental` sebelumnya tidak punya relasi ke kendaraan apa pun.
+- `vehicles.owner_id → daftar_akun`: kendaraan dapat memiliki akun pemilik opsional.
 - Partial index `bookings_active_availability_idx` untuk pengecekan stok.
 - CHECK: `vehicles.type`, `price > 0`, `rating 0–5`, `trips >= 0`; `bookings` nominal ≥ 0 dan `duration_days >= 1`.
 - UNIQUE `locations.code`; UNIQUE `LOWER(email)` pada `daftar_akun`.

@@ -5,7 +5,9 @@ import { requireAuth } from "../middleware/auth.js";
 import { loginLimiter, registerLimiter } from "../lib/rateLimit.js";
 
 const router = Router();
-const publicUser = ({ id, nama, email, role }) => ({ id, nama, email, role });
+const publicUser = ({ id, nama, email, role, account_status }) => ({
+  id, nama, email, role, accountStatus: account_status ?? 'active',
+});
 
 function regenerateSession(req) {
   return new Promise((resolve, reject) => {
@@ -62,12 +64,15 @@ router.post("/login", loginLimiter, async (req, res) => {
 
   try {
     const { rows } = await pool.query(
-      `SELECT id, nama, email, password_hash, role FROM "daftar_akun" WHERE LOWER(email) = $1`,
+      `SELECT id, nama, email, password_hash, role, account_status FROM "daftar_akun" WHERE LOWER(email) = $1`,
       [email.trim().toLowerCase()]
     );
     const account = rows[0];
     if (!account || !(await bcrypt.compare(password, account.password_hash))) {
       return res.status(401).json({ message: "Email atau password salah." });
+    }
+    if (account.account_status === "suspended") {
+      return res.status(403).json({ message: "Akun Anda sedang dinonaktifkan. Hubungi admin." });
     }
 
     // Rotate the session identifier after authentication to prevent session fixation.
