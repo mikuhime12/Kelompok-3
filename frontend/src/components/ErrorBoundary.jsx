@@ -1,4 +1,5 @@
 import { Component } from 'react';
+import { captureException } from '../lib/sentry.js';
 
 /** Penangkap error render: tampilkan pemulihan, bukan halaman kosong. */
 export default class ErrorBoundary extends Component {
@@ -13,6 +14,10 @@ export default class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     console.error('[Rent-Go] Error render:', error, info?.componentStack);
+    captureException(error, {
+      tags: { source: 'ErrorBoundary' },
+      extra: { componentStack: info?.componentStack?.slice(0, 2000) },
+    });
   }
 
   render() {

@@ -4,8 +4,10 @@ import { ApiError, notFound, sendData } from "../lib/http.js";
 import { locationToApi } from "../lib/mappers.js";
 import { SLUG_RE } from "../lib/validation.js";
 import { findActiveLocation } from "../lib/availability.js";
+import { catalogLimiter } from "../lib/rateLimit.js";
 
 const router = Router();
+router.use(catalogLimiter);
 
 // GET /api/locations
 router.get("/", async (req, res) => {

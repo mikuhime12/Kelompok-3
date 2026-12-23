@@ -63,6 +63,12 @@ export function parsePagination(query) {
 
 export const str = (v) => (typeof v === "string" ? v.trim() : "");
 
+/** Escape karakter khusus LIKE/ILIKE agar pencarian harfiah, bukan pola. */
+export const escapeLike = (s) => s.replace(/[\\%_]/g, "\\$&");
+
+/** pickupAt tidak boleh lebih jauh dari ini ke masa depan. */
+export const MAX_PICKUP_AHEAD_DAYS = 365;
+
 /**
  * Validasi bagian bersama (vehicleId, cityId, rentalType, pickupAt, returnAt)
  * untuk quote dan pembuatan booking. `body` boleh berisi apa saja.
@@ -127,6 +133,16 @@ export function parseBookingCore(body, { now = new Date() } = {}) {
         message: "Waktu penjemputan tidak boleh di masa lalu.",
       });
     }
+  }
+
+  if (
+    pickupAt &&
+    pickupAt.getTime() > now.getTime() + MAX_PICKUP_AHEAD_DAYS * 86_400_000
+  ) {
+    details.push({
+      field: "pickupAt",
+      message: `Waktu penjemputan maksimal ${MAX_PICKUP_AHEAD_DAYS} hari dari sekarang.`,
+    });
   }
 
   return {

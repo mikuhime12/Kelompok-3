@@ -3,7 +3,10 @@ import pool from "../db.js";
 import { requireAuth, requirePermission } from "../middleware/auth.js";
 import { PERMISSIONS, PERMISSION_KEYS, ROLES, getRolePermissions } from "../lib/permissions.js";
 import { ApiError, notFound, sendData, validationError } from "../lib/http.js";
-import { SLUG_RE, VEHICLE_TYPES, str } from "../lib/validation.js";
+import { SLUG_RE, VEHICLE_TYPES, escapeLike, str } from "../lib/validation.js";
+import { adminLimiter, uploadLimiter } from "../lib/rateLimit.js";
+import { recordAdminAudit } from "../lib/audit.js";
+import { logError } from "../lib/logger.js";
 import { BOOKING_TRANSITIONS, activeBookingSql, canTransition } from "../lib/bookingStatus.js";
 import { expireStalePending, pendingExpiresAt } from "../lib/bookingExpiry.js";
 import {
@@ -15,13 +18,45 @@ import {
 } from "../lib/paymentStatus.js";
 import { money } from "../lib/mappers.js";
 import { UUID_RE } from "../lib/validation.js";
-import { MAX_PHOTO_BYTES, PHOTO_TYPES, uploadVehiclePhoto } from "../lib/storage.js";
+import {
+  MAX_PHOTO_BYTES,
+  PHOTO_TYPES,
+  deleteVehiclePhotoByUrl,
+  uploadVehiclePhoto,
+} from "../lib/storage.js";
 
 const router = Router();
-const toInt = (value, fallback, max) => {
-  const parsed = Number.parseInt(value, 10);
-  return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, max) : fallback;
-};
+router.use(adminLimiter);
+
+// Paginasi ketat: nilai tak valid = 400, bukan diam-diam diganti default
+// (laporan/daftar tidak boleh terlihat lengkap padahal filter salah).
+function parseAdminPagination(query, { defaultLimit = 20, maxLimit = 100 } = {}) {
+  const details = [];
+  let page = 1;
+  let limit = defaultLimit;
+  if (query.page !== undefined) {
+    page = Number(query.page);
+    if (!Number.isInteger(page) || page < 1 || page > 1_000_000)
+      details.push({ field: "page", message: "page harus bilangan bulat >= 1." });
+  }
+  if (query.limit !== undefined) {
+    limit = Number(query.limit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > maxLimit)
+      details.push({ field: "limit", message: `limit harus bilangan bulat 1-${maxLimit}.` });
+  }
+  if (details.length)
+    throw new ApiError(400, "INVALID_FILTER", "Filter tidak valid.", details);
+  return { page, limit };
+}
+
+function parseSearchQuery(query) {
+  const q = str(query.q);
+  if (q.length > 100)
+    throw new ApiError(400, "INVALID_FILTER", "Filter tidak valid.", [
+      { field: "q", message: "q maksimal 100 karakter." },
+    ]);
+  return q;
+}
 
 // Akses per endpoint diatur izin (Role & Izin), bukan lagi khusus role admin.
 // Pengecualian: mengubah role/status pengguna dan matriks izin adalah
@@ -166,11 +201,10 @@ router.get("/me/permissions", requireAuth, async (req, res) => {
 
 // GET /api/admin/users?role=&status=active|suspended&q=&page=1&limit=20
 router.get("/users", ...requirePermission("users.view"), async (req, res) => {
-  const page = toInt(req.query.page, 1, 1_000_000);
-  const limit = toInt(req.query.limit, 20, 100);
+  const { page, limit } = parseAdminPagination(req.query);
   const role = typeof req.query.role === "string" ? req.query.role : "";
   const status = typeof req.query.status === "string" ? req.query.status : "";
-  const q = str(req.query.q).slice(0, 100);
+  const q = parseSearchQuery(req.query);
   if (role && !ROLES.includes(role)) {
     return res.status(400).json({
       error: { code: "INVALID_ROLE", message: "Role harus admin atau client." },
@@ -187,7 +221,7 @@ router.get("/users", ...requirePermission("users.view"), async (req, res) => {
   if (role) { values.push(role); clauses.push(`a.role = $${values.length}`); }
   if (status) { values.push(status); clauses.push(`a.account_status = $${values.length}`); }
   if (q) {
-    values.push(`%${q}%`);
+    values.push(`%${escapeLike(q)}%`);
     clauses.push(`(a.nama ILIKE $${values.length} OR a.email ILIKE $${values.length} OR a.phone ILIKE $${values.length})`);
   }
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
@@ -293,6 +327,12 @@ router.patch("/users/:id/role", ...requirePermission("users.manage"), requireAdm
         WHERE id = $1 RETURNING id, nama, email, role, phone, account_status, created_at`,
       [id, role]
     );
+    await recordAdminAudit(client, req, {
+      action: "user.role_changed",
+      entityType: "user",
+      entityId: id,
+      metadata: { from: target.rows[0].role, to: role },
+    });
     await client.query("COMMIT");
     return res.json({ data: updated.rows[0] });
   } catch (error) {
@@ -358,6 +398,12 @@ router.patch("/users/:id/status", ...requirePermission("users.manage"), requireA
         RETURNING id, nama, email, role, phone, account_status, created_at`,
       [id, status]
     );
+    await recordAdminAudit(client, req, {
+      action: "user.status_changed",
+      entityType: "user",
+      entityId: id,
+      metadata: { from: target.rows[0].account_status, to: status },
+    });
     await client.query("COMMIT");
     return sendData(res, rows[0]);
   } catch (error) {
@@ -388,11 +434,21 @@ router.put("/roles", ...requirePermission("roles.manage"), requireAdminRole, asy
   }
   const updates = [];
   for (const [role, keys] of Object.entries(input)) {
-    if (role === "admin") continue;
     if (!ROLES.includes(role) || !Array.isArray(keys)) {
       throw validationError([{ field: "roles", message: `Role '${role}' tidak valid.` }]);
     }
-    const allowed = new Set(keys.filter((key) => PERMISSION_KEYS.includes(key)));
+    // Kunci izin tak dikenal ditolak eksplisit, tidak dibuang diam-diam.
+    const unknown = keys.filter((key) => !PERMISSION_KEYS.includes(key));
+    if (unknown.length) {
+      throw validationError([
+        {
+          field: "roles",
+          message: `Kunci izin tidak dikenal untuk role '${role}': ${unknown.join(", ")}.`,
+        },
+      ]);
+    }
+    if (role === "admin") continue; // admin selalu semua izin
+    const allowed = new Set(keys);
     for (const key of PERMISSION_KEYS) {
       updates.push([role, key, allowed.has(key)]);
     }
@@ -409,6 +465,12 @@ router.put("/roles", ...requirePermission("roles.manage"), requireAdminRole, asy
         [role, permission, allowed]
       );
     }
+    await recordAdminAudit(client, req, {
+      action: "roles.updated",
+      entityType: "role_permissions",
+      entityId: Object.keys(input).join(","),
+      metadata: { roles: input },
+    });
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
@@ -429,33 +491,55 @@ const BOOKING_STATUSES = [
   "pending_confirmation", "confirmed", "ongoing", "completed", "cancelled", "rejected", "expired",
 ];
 
+// Filter tak valid = 400 INVALID_FILTER, TIDAK diabaikan diam-diam
+// (sebelumnya filter salah mengembalikan semua data seolah tanpa filter).
 function bookingFilters(query) {
   const values = [];
   const clauses = [];
+  const details = [];
   const status = str(query.status);
   const paymentStatus = str(query.paymentStatus);
-  const q = str(query.q).slice(0, 100);
+  const q = str(query.q);
   const from = str(query.from);
   const to = str(query.to);
-  if (status && BOOKING_STATUSES.includes(status)) {
-    values.push(status); clauses.push(`b.status = $${values.length}`);
+  const isRealDate = (v) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+  };
+  if (status) {
+    if (!BOOKING_STATUSES.includes(status))
+      details.push({ field: "status", message: `status harus salah satu: ${BOOKING_STATUSES.join(", ")}.` });
+    else { values.push(status); clauses.push(`b.status = $${values.length}`); }
   }
-  if (paymentStatus && PAYMENT_STATUSES.includes(paymentStatus)) {
-    values.push(paymentStatus); clauses.push(`b.payment_status = $${values.length}`);
+  if (paymentStatus) {
+    if (!PAYMENT_STATUSES.includes(paymentStatus))
+      details.push({ field: "paymentStatus", message: `paymentStatus harus salah satu: ${PAYMENT_STATUSES.join(", ")}.` });
+    else { values.push(paymentStatus); clauses.push(`b.payment_status = $${values.length}`); }
   }
-  if (q) {
-    values.push(`%${q}%`);
+  if (q.length > 100)
+    details.push({ field: "q", message: "q maksimal 100 karakter." });
+  else if (q) {
+    values.push(`%${escapeLike(q)}%`);
     clauses.push(
       `(b.customer_name ILIKE $${values.length} OR b.customer_phone ILIKE $${values.length}
         OR v.name ILIKE $${values.length} OR b.id::text ILIKE $${values.length})`
     );
   }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(from)) {
-    values.push(from); clauses.push(`b.created_at >= $${values.length}::date`);
+  if (from) {
+    if (!isRealDate(from))
+      details.push({ field: "from", message: "from harus tanggal valid format YYYY-MM-DD." });
+    else { values.push(from); clauses.push(`b.created_at >= $${values.length}::date`); }
   }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(to)) {
-    values.push(to); clauses.push(`b.created_at < ($${values.length}::date + interval '1 day')`);
+  if (to) {
+    if (!isRealDate(to))
+      details.push({ field: "to", message: "to harus tanggal valid format YYYY-MM-DD." });
+    else { values.push(to); clauses.push(`b.created_at < ($${values.length}::date + interval '1 day')`); }
   }
+  if (isRealDate(from) && isRealDate(to) && from > to)
+    details.push({ field: "from", message: "from tidak boleh setelah to." });
+  if (details.length)
+    throw new ApiError(400, "INVALID_FILTER", "Filter tidak valid.", details);
   return { values, where: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "" };
 }
 
@@ -483,11 +567,10 @@ const bookingRow = (r) => ({
 
 // GET /api/admin/bookings?status=&paymentStatus=&q=&from=&to=&page=1&limit=20
 router.get("/bookings", ...requirePermission("transactions.view"), async (req, res) => {
-  await expireStalePending(pool);
-  const page = toInt(req.query.page, 1, 1_000_000);
-  const limit = toInt(req.query.limit, 20, 100);
-  const offset = (page - 1) * limit;
+  const { page, limit } = parseAdminPagination(req.query);
   const { values, where } = bookingFilters(req.query);
+  await expireStalePending(pool);
+  const offset = (page - 1) * limit;
   const [count, list] = await Promise.all([
     pool.query(`SELECT COUNT(*)::int AS total ${BOOKING_JOINS} ${where}`, values),
     pool.query(
@@ -498,7 +581,7 @@ router.get("/bookings", ...requirePermission("transactions.view"), async (req, r
     ),
   ]);
   return res.json({
-    data: list.rows.map((r) => ({ ...r, total_paid: money(r.total_paid) })),
+    data: list.rows.map(bookingRow),
     meta: { page, limit, total: count.rows[0].total, totalPages: Math.ceil(count.rows[0].total / limit) },
   });
 });
@@ -685,6 +768,18 @@ router.patch("/bookings/:id/payment", ...requirePermission("transactions.manage"
         [id, req.user.id, pendingExpiresAt().toISOString()]
       );
     }
+    await recordAdminAudit(client, req, {
+      action: "booking.payment_changed",
+      entityType: "booking",
+      entityId: id,
+      metadata: {
+        from: booking.payment_status,
+        to: paymentStatus,
+        kind: check.kind,
+        amount: entryAmount,
+        method: paymentMethod || booking.payment_method,
+      },
+    });
     await client.query("COMMIT");
     const row = updated.rows[0];
     return sendData(res, {
@@ -707,11 +802,13 @@ router.patch("/bookings/:id/payment", ...requirePermission("transactions.manage"
 // paid hanya pembayaran terverifikasi pada booking tidak batal, pembayaran
 // legacy belum terverifikasi dilaporkan terpisah.
 router.get("/reports/transactions", ...requirePermission("reports.export"), async (req, res) => {
-  await expireStalePending(pool);
-  const page = toInt(req.query.page, 1, 1_000_000);
-  const limit = toInt(req.query.limit, 1000, 1000);
-  const offset = (page - 1) * limit;
+  const { page, limit } = parseAdminPagination(req.query, {
+    defaultLimit: 1000,
+    maxLimit: 1000,
+  });
   const { values, where } = bookingFilters(req.query);
+  await expireStalePending(pool);
+  const offset = (page - 1) * limit;
   const [list, summary] = await Promise.all([
     pool.query(
       `SELECT ${BOOKING_COLS} ${BOOKING_JOINS} ${where}
@@ -794,8 +891,13 @@ router.patch("/bookings/:id/status", ...requirePermission("transactions.manage")
     });
     if (!gate.ok) throw new ApiError(409, gate.code, gate.message);
 
+    if (str(req.body?.reason).length > 500) {
+      throw validationError([
+        { field: "reason", message: "Alasan maksimal 500 karakter." },
+      ]);
+    }
     const reason = status === "cancelled" || status === "rejected"
-      ? (str(req.body?.reason).slice(0, 500) || null)
+      ? (str(req.body?.reason) || null)
       : null;
     await client.query(
       `UPDATE bookings
@@ -813,6 +915,12 @@ router.patch("/bookings/:id/status", ...requirePermission("transactions.manage")
         [id]
       );
     }
+    await recordAdminAudit(client, req, {
+      action: "booking.status_changed",
+      entityType: "booking",
+      entityId: id,
+      metadata: { from, to: status, reason },
+    });
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
@@ -829,12 +937,26 @@ router.patch("/bookings/:id/status", ...requirePermission("transactions.manage")
 router.post(
   "/uploads/vehicle-photo",
   ...requirePermission("vehicles.manage"),
+  uploadLimiter,
   express.raw({ type: PHOTO_TYPES, limit: MAX_PHOTO_BYTES }),
   async (req, res) => {
     if (!Buffer.isBuffer(req.body)) {
       throw new ApiError(415, "UNSUPPORTED_IMAGE", "Kirim file gambar JPG, PNG, atau WebP.");
     }
-    sendData(res, { url: await uploadVehiclePhoto(req.body) }, 201);
+    const url = await uploadVehiclePhoto(req.body);
+    try {
+      await recordAdminAudit(pool, req, {
+        action: "vehicle.photo_uploaded",
+        entityType: "vehicle_photo",
+        entityId: url.split("/").pop(),
+        metadata: { bytes: req.body.length },
+      });
+    } catch (error) {
+      // Audit gagal tidak menggagalkan unggahan yang sudah tersimpan,
+      // tetapi dicatat agar tidak hilang diam-diam.
+      logError(req, "admin_audit_failed", error, { action: "vehicle.photo_uploaded" });
+    }
+    sendData(res, { url }, 201);
   }
 );
 
@@ -870,10 +992,16 @@ const vehicleRow = (r) => ({
   stocks: r.stocks,
 });
 
-const isHttpUrl = (value) => {
+// URL foto wajib HTTPS (http = mixed content di halaman production).
+// Pengecualian hanya localhost untuk pengembangan lokal.
+const isHttpsUrl = (value) => {
   try {
     const u = new URL(value);
-    return u.protocol === "http:" || u.protocol === "https:";
+    if (u.protocol === "https:") return true;
+    return (
+      u.protocol === "http:" &&
+      ["localhost", "127.0.0.1"].includes(u.hostname)
+    );
   } catch {
     return false;
   }
@@ -927,7 +1055,7 @@ function parseVehicle(body, { partial }) {
   for (const key of ["image", "fallbackImage"]) {
     if (!has(key)) continue;
     const v = str(b[key]);
-    if (v && !isHttpUrl(v)) details.push({ field: key, message: "URL foto harus diawali http:// atau https://." });
+    if (v && !isHttpsUrl(v)) details.push({ field: key, message: "URL foto harus diawali https:// (http hanya untuk localhost)." });
     else if (v.length > 2000) details.push({ field: key, message: "URL foto terlalu panjang." });
     else out[key] = v || null;
   }
@@ -998,6 +1126,14 @@ async function writeStocks(client, vehicleDbId, stocks) {
 
 // GET /api/admin/vehicles?includeInactive=true
 router.get("/vehicles", ...requirePermission("vehicles.view"), async (req, res) => {
+  if (
+    req.query.includeInactive !== undefined &&
+    !["true", "false"].includes(req.query.includeInactive)
+  ) {
+    throw new ApiError(400, "INVALID_FILTER", "Filter tidak valid.", [
+      { field: "includeInactive", message: "includeInactive harus true atau false." },
+    ]);
+  }
   const includeInactive = req.query.includeInactive !== "false";
   const { rows } = await pool.query(
     `SELECT ${VEHICLE_COLS} FROM vehicles v ${includeInactive ? "" : "WHERE v.active = TRUE"} ORDER BY v.id`
@@ -1023,6 +1159,12 @@ router.post("/vehicles", ...requirePermission("vehicles.manage"), async (req, re
       vals
     );
     await writeStocks(client, ins.rows[0].id, stocks);
+    await recordAdminAudit(client, req, {
+      action: "vehicle.created",
+      entityType: "vehicle",
+      entityId: out.slug,
+      metadata: { fields: Object.keys(out) },
+    });
     await client.query("COMMIT");
     slug = ins.rows[0].slug;
   } catch (error) {
@@ -1044,10 +1186,15 @@ router.patch("/vehicles/:slug", ...requirePermission("vehicles.manage"), async (
   const { out, stocks } = parseVehicle(req.body, { partial: true });
 
   const client = await pool.connect();
+  let oldImages = [];
   try {
     await client.query("BEGIN");
-    const found = await client.query("SELECT id FROM vehicles WHERE slug = $1 FOR UPDATE", [slug]);
+    const found = await client.query(
+      "SELECT id, image, fallback_image FROM vehicles WHERE slug = $1 FOR UPDATE",
+      [slug]
+    );
     if (!found.rows[0]) throw notFound("VEHICLE_NOT_FOUND", "Kendaraan tidak ditemukan.");
+    oldImages = [found.rows[0].image, found.rows[0].fallback_image].filter(Boolean);
 
     const sets = [];
     const vals = [slug];
@@ -1058,6 +1205,12 @@ router.patch("/vehicles/:slug", ...requirePermission("vehicles.manage"), async (
       await client.query(`UPDATE vehicles SET ${sets.join(", ")}, updated_at = now() WHERE slug = $1`, vals);
     }
     await writeStocks(client, found.rows[0].id, stocks);
+    await recordAdminAudit(client, req, {
+      action: "vehicle.updated",
+      entityType: "vehicle",
+      entityId: slug,
+      metadata: { fields: Object.keys(out), stocksChanged: Boolean(stocks) },
+    });
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
@@ -1066,6 +1219,11 @@ router.patch("/vehicles/:slug", ...requirePermission("vehicles.manage"), async (
     client.release();
   }
   const { rows } = await pool.query(`SELECT ${VEHICLE_COLS} FROM vehicles v WHERE v.slug = $1`, [slug]);
+  // Bersihkan foto lama di bucket kita yang sudah tidak dipakai (orphan).
+  const newImages = [rows[0].image, rows[0].fallback_image].filter(Boolean);
+  for (const oldUrl of oldImages) {
+    if (!newImages.includes(oldUrl)) await deleteVehiclePhotoByUrl(oldUrl);
+  }
   sendData(res, vehicleRow(rows[0]));
 });
 
@@ -1078,6 +1236,12 @@ router.delete("/vehicles/:slug", ...requirePermission("vehicles.manage"), async 
     [slug]
   );
   if (!rowCount) throw notFound("VEHICLE_NOT_FOUND", "Kendaraan tidak ditemukan.");
+  await recordAdminAudit(pool, req, {
+    action: "vehicle.deactivated",
+    entityType: "vehicle",
+    entityId: slug,
+    metadata: {},
+  });
   res.sendStatus(204);
 });
 

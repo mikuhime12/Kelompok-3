@@ -1,0 +1,27 @@
+# USULAN workflow CD (#33) — file ini BELUM aktif.
+# Salin manual ke .github/workflows/cd.yml oleh pemilik repo (lihat
+# README.md di folder ini). Isi usulan: HENTIKAN deploy GitHub Pages
+# otomatis agar tidak ada dua deployment frontend berbeda isi.
+# Deploy production memakai integrasi Git Vercel (frontend, Root
+# Directory frontend) + Render Blueprint render.yaml (backend), yang
+# berjalan sendiri saat branch deploy berubah — lihat docs/DEPLOY.md.
+# Workflow ini tinggal pemicu manual sebagai penanda/cek, bukan deploy.
+name: CD
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-note:
+    name: Deploy via Vercel + Render (bukan GitHub Pages)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Catatan deploy
+        run: |
+          echo "Frontend: Vercel Git integration (Root Directory: frontend)."
+          echo "Backend: Render Blueprint (render.yaml di root repo)."
+          echo "Panduan lengkap: docs/DEPLOY.md"
+          echo "Workflow ini sengaja tidak men-deploy apa pun."

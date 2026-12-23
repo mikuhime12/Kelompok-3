@@ -1,17 +1,49 @@
 import app from "./app.js";
 import pool from "./db.js";
 import { expireStalePending } from "./lib/bookingExpiry.js";
+import { log } from "./lib/logger.js";
+import { installGracefulShutdown } from "./lib/gracefulShutdown.js";
+import { captureException, sentryEnabled } from "./lib/sentry.js";
 
 const PORT = Number(process.env.PORT || 3000);
 
-app.listen(PORT, async () => {
-  console.log(`Backend berjalan di http://localhost:${PORT}`);
+// Error tak tertangkap tetap dicatat + dikirim ke Sentry (bila DSN diatur)
+// sebelum proses keluar; hosting (Render) akan me-restart instance.
+process.on("uncaughtException", (error) => {
+  log("error", "uncaught_exception", {
+    errorMessage: error?.message,
+    stack: error?.stack,
+  });
+  captureException(error, { path: "uncaughtException" });
+  setTimeout(() => process.exit(1), 250).unref?.();
+});
+process.on("unhandledRejection", (reason) => {
+  const error = reason instanceof Error ? reason : new Error(String(reason));
+  log("error", "unhandled_rejection", {
+    errorMessage: error.message,
+    stack: error.stack,
+  });
+  captureException(error, { path: "unhandledRejection" });
+});
+
+const server = app.listen(PORT, async () => {
+  log("info", "server_started", {
+    port: PORT,
+    nodeEnv: process.env.NODE_ENV || "development",
+    sentry: sentryEnabled() ? "enabled" : "disabled (SENTRY_DSN kosong)",
+  });
 
   try {
     await pool.query("SELECT 1");
-    console.log("Koneksi PostgreSQL berhasil.");
+    log("info", "database_connected", {});
   } catch (error) {
-    console.error("Koneksi PostgreSQL gagal:", error.message);
+    // Proses tetap hidup agar /healthz menjawab, tetapi /readyz (health
+    // check Render) gagal sampai database bisa dihubungi.
+    log("error", "database_connection_failed", {
+      errorMessage: error?.message,
+      stack: error?.stack,
+    });
+    captureException(error, { path: "startup/database" });
   }
 
   // Job pembersih expiry booking pending (#47): sapu saat start lalu tiap
@@ -20,12 +52,21 @@ app.listen(PORT, async () => {
   const sweep = async () => {
     try {
       const expired = await expireStalePending(pool);
-      if (expired > 0) console.log(`[expiry] ${expired} booking pending kedaluwarsa, stok dilepas.`);
+      if (expired > 0) {
+        log("info", "booking_expiry_sweep", { expired });
+      }
     } catch (error) {
-      console.error("[expiry] Gagal menyapu booking kedaluwarsa:", error.message);
+      log("error", "booking_expiry_sweep_failed", {
+        errorMessage: error?.message,
+        stack: error?.stack,
+      });
     }
   };
   await sweep();
   const timer = setInterval(sweep, 5 * 60_000);
   timer.unref?.();
+
+  // SIGTERM (deploy/restart Render): selesaikan request berjalan, tutup
+  // pool, keluar bersih. Batas 10 detik lalu paksa keluar.
+  installGracefulShutdown({ server, pool, timer });
 });

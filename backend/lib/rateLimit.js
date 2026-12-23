@@ -1,6 +1,13 @@
 // Pembatas laju sederhana (in-memory, per IP) tanpa dependensi tambahan.
-// Cukup untuk satu instance server. Bila backend dijalankan >1 instance,
-// ganti dengan penyimpanan bersama (mis. tabel Postgres / Redis).
+//
+// BATASAN (didokumentasikan juga di docs/OPERASIONAL.md):
+// - Counter hilang saat proses restart/redeploy.
+// - Hanya konsisten untuk SATU instance (keadaan Render free saat ini).
+//   Bila backend diskalakan >1 instance, batas efektif berlipat sebanyak
+//   instance; pindahkan counter ke penyimpanan bersama (Redis/Upstash
+//   atau tabel Postgres dengan operasi atomik + kedaluwarsa).
+// - Kunci bawaan req.ip; di belakang proxy pastikan TRUST_PROXY benar
+//   agar IP klien asli yang terhitung, bukan IP proxy.
 
 export function createRateLimiter({ windowMs, max, message, keyFn }) {
   const hits = new Map(); // key -> { count, resetAt }
@@ -83,4 +90,37 @@ export const tokenLimiter = createRateLimiter({
   windowMs: 15 * 60_000,
   max: 20,
   message: "Terlalu banyak percobaan. Coba lagi nanti.",
+});
+
+// 120 quote harga / 10 menit per IP (quote menyentuh DB: cek stok+harga).
+export const quoteLimiter = createRateLimiter({
+  windowMs: 10 * 60_000,
+  max: 120,
+  message: "Terlalu banyak permintaan cek harga. Coba lagi nanti.",
+});
+
+// 600 request katalog publik (kendaraan/lokasi/peta) / 10 menit per IP:
+// cukup longgar untuk pemakaian normal + refresh, menahan scraping kasar.
+export const catalogLimiter = createRateLimiter({
+  windowMs: 10 * 60_000,
+  max: 600,
+  message: "Terlalu banyak permintaan katalog. Coba lagi nanti.",
+});
+
+// 600 request admin / 10 menit per akun login (fallback per IP).
+export const adminLimiter = createRateLimiter({
+  windowMs: 10 * 60_000,
+  max: 600,
+  message: "Terlalu banyak permintaan admin. Coba lagi nanti.",
+  keyFn: (req) =>
+    req.session?.userId ? `user:${req.session.userId}` : `ip:${req.ip}`,
+});
+
+// 30 unggah foto / jam per akun login (fallback per IP).
+export const uploadLimiter = createRateLimiter({
+  windowMs: 60 * 60_000,
+  max: 30,
+  message: "Terlalu banyak unggahan foto. Coba lagi nanti.",
+  keyFn: (req) =>
+    req.user?.id ? `user:${req.user.id}` : `ip:${req.ip}`,
 });

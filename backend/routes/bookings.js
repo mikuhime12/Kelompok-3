@@ -3,7 +3,7 @@ import pool from "../db.js";
 import { createToken, hashToken, tokenHashMatches } from "../lib/tokens.js";
 import { ApiError, notFound, sendData, sendList, validationError } from "../lib/http.js";
 import { requireRole } from "../middleware/auth.js";
-import { bookingLimiter, lookupLimiter } from "../lib/rateLimit.js";
+import { bookingLimiter, lookupLimiter, quoteLimiter } from "../lib/rateLimit.js";
 import { bookingToApi, toWib } from "../lib/mappers.js";
 import {
   CANCEL_FREE_HOURS,
@@ -121,7 +121,7 @@ function parseCustomer(body) {
 
 // ---------- POST /api/bookings/quote ----------
 
-router.post("/quote", async (req, res) => {
+router.post("/quote", quoteLimiter, async (req, res) => {
   const { details, value } = parseBookingCore(req.body);
   if (details.length) throw validationError(details);
 

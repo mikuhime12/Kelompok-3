@@ -11,6 +11,24 @@ import {
 import { createToken, hashToken } from "../lib/tokens.js";
 import { passwordResetEmail, verificationEmail } from "../lib/mailer.js";
 import { runtimeConfig } from "../lib/config.js";
+import { logError } from "../lib/logger.js";
+import { captureException } from "../lib/sentry.js";
+
+// Bentuk error auth konsisten dengan endpoint data:
+// { message, error: { code, message, requestId } } — `message` level atas
+// dipertahankan untuk kompatibilitas frontend yang sudah berjalan.
+function authError(req, res, status, code, message) {
+  return res.status(status).json({
+    message,
+    error: { code, message, requestId: req.requestId },
+  });
+}
+
+function serverError(req, res, event, error) {
+  logError(req, event, error);
+  captureException(error, { requestId: req.requestId, method: req.method, path: req.path });
+  return authError(req, res, 500, "INTERNAL_ERROR", "Terjadi kesalahan pada server.");
+}
 
 const router = Router();
 
@@ -112,19 +130,19 @@ router.post("/register", registerLimiter, async (req, res) => {
     typeof nama !== "string" || typeof email !== "string" || typeof password !== "string" ||
     !nama.trim() || !email.trim() || !password
   ) {
-    return res.status(400).json({ message: "Nama, email, dan password wajib diisi." });
+    return authError(req, res, 400, "VALIDATION_ERROR", "Nama, email, dan password wajib diisi.");
   }
 
   const cleanName = nama.trim();
   const cleanEmail = email.trim().toLowerCase();
   if (cleanName.length > 100 || cleanEmail.length > 100) {
-    return res.status(400).json({ message: "Nama dan email maksimal 100 karakter." });
+    return authError(req, res, 400, "VALIDATION_ERROR", "Nama dan email maksimal 100 karakter.");
   }
   if (!EMAIL_RE.test(cleanEmail)) {
-    return res.status(400).json({ message: "Format email tidak valid." });
+    return authError(req, res, 400, "VALIDATION_ERROR", "Format email tidak valid.");
   }
   const problem = passwordProblem(password);
-  if (problem) return res.status(400).json({ message: problem });
+  if (problem) return authError(req, res, 400, "VALIDATION_ERROR", problem);
 
   try {
     const passwordHash = await bcrypt.hash(password, 10);
@@ -148,10 +166,9 @@ router.post("/register", registerLimiter, async (req, res) => {
     });
   } catch (error) {
     if (error.code === "23505") {
-      return res.status(409).json({ message: "Email sudah terdaftar." });
+      return authError(req, res, 409, "EMAIL_TAKEN", "Email sudah terdaftar.");
     }
-    console.error("Register error:", error.message);
-    return res.status(500).json({ message: "Terjadi kesalahan pada server." });
+    return serverError(req, res, "register_failed", error);
   }
 });
 
@@ -172,8 +189,7 @@ router.post("/verify-email", tokenLimiter, async (req, res) => {
     );
     return res.json({ message: "Email berhasil diverifikasi. Silakan login." });
   } catch (error) {
-    console.error("Verify email error:", error.message);
-    return res.status(500).json({ message: "Terjadi kesalahan pada server." });
+    return serverError(req, res, "verify_email_failed", error);
   }
 });
 
@@ -191,7 +207,7 @@ router.post("/resend-verification", emailActionLimiter, async (req, res) => {
       }
     }
   } catch (error) {
-    console.error("Resend verification error:", error.message);
+    logError(req, "resend_verification_failed", error);
   }
   return res.json({
     message: "Bila email terdaftar dan belum terverifikasi, tautan verifikasi baru telah dikirim.",
@@ -214,7 +230,7 @@ router.post("/forgot-password", emailActionLimiter, async (req, res) => {
       }
     }
   } catch (error) {
-    console.error("Forgot password error:", error.message);
+    logError(req, "forgot_password_failed", error);
   }
   return res.json({
     message: "Bila email terdaftar, tautan reset password telah dikirim ke email tersebut.",
@@ -225,7 +241,7 @@ router.post("/forgot-password", emailActionLimiter, async (req, res) => {
 router.post("/reset-password", tokenLimiter, async (req, res) => {
   const { token, newPassword } = req.body ?? {};
   const problem = passwordProblem(newPassword);
-  if (problem) return res.status(400).json({ message: problem });
+  if (problem) return authError(req, res, 400, "VALIDATION_ERROR", problem);
 
   try {
     const accountId = await consumeToken(token, "password_reset");
@@ -249,8 +265,7 @@ router.post("/reset-password", tokenLimiter, async (req, res) => {
     await destroyOtherSessions(accountId);
     return res.json({ message: "Password berhasil direset. Silakan login dengan password baru." });
   } catch (error) {
-    console.error("Reset password error:", error.message);
-    return res.status(500).json({ message: "Terjadi kesalahan pada server." });
+    return serverError(req, res, "reset_password_failed", error);
   }
 });
 
@@ -259,13 +274,13 @@ router.post("/reset-password", tokenLimiter, async (req, res) => {
 router.post("/login", loginLimiter, async (req, res) => {
   const { email, password } = req.body ?? {};
   if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password) {
-    return res.status(400).json({ message: "Email dan password wajib diisi." });
+    return authError(req, res, 400, "VALIDATION_ERROR", "Email dan password wajib diisi.");
   }
 
   try {
     const account = await findAccountByEmail(email.trim().toLowerCase());
     if (!account || !(await bcrypt.compare(password, account.password_hash))) {
-      return res.status(401).json({ message: "Email atau password salah." });
+      return authError(req, res, 401, "INVALID_CREDENTIALS", "Email atau password salah.");
     }
     if (account.account_status === "suspended") {
       return res.status(403).json({
@@ -288,20 +303,19 @@ router.post("/login", loginLimiter, async (req, res) => {
     req.session.userId = account.id;
     return res.status(200).json({ message: "Login berhasil.", user: publicUser(account) });
   } catch (error) {
-    console.error("Login error:", error.message);
-    return res.status(500).json({ message: "Terjadi kesalahan pada server." });
+    return serverError(req, res, "login_failed", error);
   }
 });
 
 router.post("/change-password", requireAuth, async (req, res) => {
   const { currentPassword, newPassword } = req.body ?? {};
   if (typeof currentPassword !== "string" || !currentPassword) {
-    return res.status(400).json({ message: "Password saat ini wajib diisi." });
+    return authError(req, res, 400, "VALIDATION_ERROR", "Password saat ini wajib diisi.");
   }
   const problem = passwordProblem(newPassword);
-  if (problem) return res.status(400).json({ message: problem });
+  if (problem) return authError(req, res, 400, "VALIDATION_ERROR", problem);
   if (newPassword === currentPassword) {
-    return res.status(400).json({ message: "Password baru harus berbeda dari password saat ini." });
+    return authError(req, res, 400, "VALIDATION_ERROR", "Password baru harus berbeda dari password saat ini.");
   }
 
   try {
@@ -332,8 +346,7 @@ router.post("/change-password", requireAuth, async (req, res) => {
       user: publicUser(updated.rows[0]),
     });
   } catch (error) {
-    console.error("Change password error:", error.message);
-    return res.status(500).json({ message: "Terjadi kesalahan pada server." });
+    return serverError(req, res, "change_password_failed", error);
   }
 });
 

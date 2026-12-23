@@ -1,0 +1,71 @@
+# Blueprint Render untuk backend Rent-Go (Kelompok-3), issue #33/#48.
+# Cara pakai: Render Dashboard > New > Blueprint > pilih repo ini,
+# branch feat/perbarui-fe (atau branch deploy final pilihan tim).
+# Nilai env bertanda sync: false diisi manual di dashboard Render;
+# JANGAN pernah menulis nilai rahasia di file ini.
+# Panduan lengkap + urutan langkah: docs/DEPLOY.md
+services:
+  - type: web
+    name: rent-go-backend
+    runtime: node
+    rootDir: backend
+    plan: free
+    # node-pg-migrate sudah di dependencies, jadi install production cukup.
+    buildCommand: npm ci --omit=dev
+    # Migrasi dijalankan sebelum server start (idempotent; satu instance).
+    # scripts/migrate.js membaca DATABASE_URL dari env hosting, tanpa
+    # bergantung file .env.
+    startCommand: npm run migrate-up && npm start
+    # Readiness: 200 hanya bila database menjawab (lihat backend/app.js).
+    healthCheckPath: /readyz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Frontend Vercel dan backend Render beda domain: cookie sesi wajib
+      # SameSite=None + Secure agar login tersimpan lintas domain (HTTPS).
+      - key: SESSION_SAME_SITE
+        value: none
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SUPABASE_BUCKET
+        value: vehicle-photos
+      # Diisi manual di dashboard (rahasia / tergantung domain):
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      # Domain frontend Vercel persis, mis. https://rent-go.vercel.app
+      # (tanpa path dan tanpa / di akhir). APP_BASE_URL sama, untuk
+      # tautan email verifikasi/reset password.
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: APP_BASE_URL
+        sync: false
+      # CA database untuk verifikasi SSL penuh (isi PEM atau path file).
+      - key: DB_CA_CERT
+        sync: false
+      # Email verifikasi/reset password (wajib agar pendaftar bisa aktif).
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_SECURE
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # Supabase Storage untuk unggah foto kendaraan.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      # Sentry backend (opsional; kosong = no-op).
+      - key: SENTRY_DSN
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        value: production
