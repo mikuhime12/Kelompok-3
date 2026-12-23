@@ -1,7 +1,6 @@
 import { Router } from "express";
 import pool from "../db.js";
 import { createToken, hashToken, tokenHashMatches } from "../lib/tokens.js";
-import { runtimeConfig } from "../lib/config.js";
 import { ApiError, notFound, sendData, sendList, validationError } from "../lib/http.js";
 import { requireRole } from "../middleware/auth.js";
 import { bookingLimiter, lookupLimiter } from "../lib/rateLimit.js";
@@ -197,7 +196,7 @@ router.post("/", bookingLimiter, async (req, res) => {
   const accountId = req.session?.userId ?? null;
   if (accountId) {
     const { rows } = await pool.query(
-      `SELECT account_status, email_verified_at, must_change_password
+      `SELECT account_status, email_verified_at
          FROM "daftar_akun" WHERE id = $1`,
       [accountId]
     );
@@ -214,13 +213,6 @@ router.post("/", bookingLimiter, async (req, res) => {
         403,
         "EMAIL_NOT_VERIFIED",
         "Email belum terverifikasi. Verifikasi email Anda sebelum membuat pemesanan."
-      );
-    }
-    if (account.must_change_password && runtimeConfig().isProduction) {
-      throw new ApiError(
-        403,
-        "PASSWORD_CHANGE_REQUIRED",
-        "Password bawaan wajib diganti sebelum membuat pemesanan."
       );
     }
   }

@@ -25,11 +25,6 @@ export const publicUser = (account) => ({
   role: account.role,
   accountStatus: account.account_status ?? "active",
   emailVerified: Boolean(account.email_verified_at),
-  mustChangePassword: Boolean(account.must_change_password),
-  // true hanya bila backend production menegakkan ganti password;
-  // di lokal UI cukup mengingatkan agar admin/admin tetap bisa dipakai.
-  passwordChangeRequired:
-    Boolean(account.must_change_password) && runtimeConfig().isProduction,
 });
 
 function regenerateSession(req) {
@@ -102,7 +97,7 @@ async function destroyOtherSessions(accountId, keepSid = null) {
 async function findAccountByEmail(email) {
   const { rows } = await pool.query(
     `SELECT id, nama, email, password_hash, role, account_status,
-            email_verified_at, must_change_password
+            email_verified_at
        FROM "daftar_akun" WHERE LOWER(email) = $1`,
     [email]
   );
@@ -136,7 +131,7 @@ router.post("/register", registerLimiter, async (req, res) => {
     const { rows } = await pool.query(
       `INSERT INTO "daftar_akun" (nama, email, password_hash, role)
        VALUES ($1, $2, $3, 'client')
-       RETURNING id, nama, email, role, account_status, email_verified_at, must_change_password`,
+       RETURNING id, nama, email, role, account_status, email_verified_at`,
       [cleanName, cleanEmail, passwordHash]
     );
     const account = rows[0];
@@ -242,12 +237,11 @@ router.post("/reset-password", tokenLimiter, async (req, res) => {
     }
     const passwordHash = await bcrypt.hash(newPassword, 10);
     // Klik tautan reset membuktikan kepemilikan email, jadi sekalian
-    // tandai terverifikasi dan hapus kewajiban ganti password bawaan.
+    // tandai terverifikasi.
     await pool.query(
       `UPDATE "daftar_akun"
           SET password_hash = $2,
               email_verified_at = COALESCE(email_verified_at, now()),
-              must_change_password = false,
               updated_at = now()
         WHERE id = $1`,
       [accountId, passwordHash]
@@ -324,9 +318,9 @@ router.post("/change-password", requireAuth, async (req, res) => {
     const passwordHash = await bcrypt.hash(newPassword, 10);
     const updated = await pool.query(
       `UPDATE "daftar_akun"
-          SET password_hash = $2, must_change_password = false, updated_at = now()
+          SET password_hash = $2, updated_at = now()
         WHERE id = $1
-        RETURNING id, nama, email, role, account_status, email_verified_at, must_change_password`,
+        RETURNING id, nama, email, role, account_status, email_verified_at`,
       [req.user.id, passwordHash]
     );
     // Sesi perangkat lain dikeluarkan; sesi ini dipertahankan dengan ID baru.

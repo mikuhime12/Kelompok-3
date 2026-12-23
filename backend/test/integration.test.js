@@ -256,18 +256,27 @@ test("admin: izin role, status akun, pembayaran, dan laporan", { skip }, async (
   const client = await cloneUser("client");
 
   // Akun admin bawaan dari migrasi: email "admin", password "admin".
+  // Simulasikan DB lama yang sempat ditandai must_change_password=true
+  // (migrasi 1800): penanda itu tidak boleh memblokir apa pun lagi.
+  await pool.query(
+    "UPDATE daftar_akun SET must_change_password = true WHERE LOWER(email) = 'admin'"
+  );
   const bawaan = new Client();
   const loginBawaan = await bawaan.req("POST", "/api/login", {
     json: { email: "admin", password: "admin" },
   });
   assert.equal(loginBawaan.status, 200);
   assert.equal(loginBawaan.body.user.role, "admin");
-  // Akun lama terverifikasi (grandfather); password bawaan ditandai wajib
-  // diganti, tetapi di test/lokal tidak ditegakkan (login tetap bisa).
+  // Akun lama terverifikasi (grandfather) dan login admin/admin tetap
+  // jalan apa adanya tanpa penanda/pemaksaan ganti password.
   assert.equal(loginBawaan.body.user.emailVerified, true);
-  assert.equal(loginBawaan.body.user.mustChangePassword, true);
-  assert.equal(loginBawaan.body.user.passwordChangeRequired, false);
+  assert.equal("mustChangePassword" in loginBawaan.body.user, false);
+  assert.equal("passwordChangeRequired" in loginBawaan.body.user, false);
   assert.equal((await bawaan.req("GET", "/api/admin/dashboard")).status, 200);
+  assert.equal((await bawaan.req("GET", "/api/me")).status, 200);
+  await pool.query(
+    "UPDATE daftar_akun SET must_change_password = false WHERE LOWER(email) = 'admin'"
+  );
 
   // Role hanya admin & client: client tanpa izin tidak bisa masuk admin.
   const perms = await client.c.req("GET", "/api/admin/me/permissions");
@@ -435,7 +444,7 @@ test("auth: verifikasi email, kirim ulang, ganti dan reset password", { skip }, 
     json: { currentPassword: "rahasia-123", newPassword: "baru-12345" },
   });
   assert.equal(changed.status, 200);
-  assert.equal(changed.body.user.mustChangePassword, false);
+  assert.equal("mustChangePassword" in changed.body.user, false);
   assert.equal((await c.req("GET", "/api/me")).status, 200);
 
   const relogin = new Client();
@@ -511,7 +520,7 @@ test("admin: admin aktif terakhir tidak bisa di-demote/dinonaktifkan", { skip },
   }
 });
 
-test("provision-admin: membuat admin baru dan menonaktifkan admin bawaan", { skip }, async () => {
+test("provision-admin: membuat admin tambahan tanpa mengubah admin bawaan", { skip }, async () => {
   const { loginLimiter } = await import("../lib/rateLimit.js");
   loginLimiter.reset();
   const { provisionAdmin } = await import("../lib/provisionAdmin.js");
@@ -530,17 +539,25 @@ test("provision-admin: membuat admin baru dan menonaktifkan admin bawaan", { ski
     });
     assert.equal(login.status, 200);
     assert.equal(login.body.user.emailVerified, true);
-    assert.equal(login.body.user.mustChangePassword, false);
+    assert.equal("mustChangePassword" in login.body.user, false);
     assert.equal((await c.req("GET", "/api/admin/dashboard")).status, 200);
     await assert.rejects(
       provisionAdmin(pool, { email: email(), password: "admin" }),
       /minimal 12/
     );
+    // Provisioning tidak boleh mengubah akun bawaan sama sekali.
+    await assert.rejects(
+      provisionAdmin(pool, { email: "admin", password: "password-provision-kuat-123" }),
+      /tidak boleh "admin"/
+    );
+    const bawaan = new Client();
+    const loginBawaan = await bawaan.req("POST", "/api/login", {
+      json: { email: "admin", password: "admin" },
+    });
+    assert.equal(loginBawaan.status, 200);
+    assert.equal(loginBawaan.body.user.role, "admin");
+    assert.equal((await bawaan.req("GET", "/api/admin/dashboard")).status, 200);
   } finally {
     await pool.query("DELETE FROM daftar_akun WHERE id = $1", [account.id]);
-    // Pulihkan akun bawaan untuk tes/operasional lokal berikutnya.
-    await pool.query(
-      "UPDATE daftar_akun SET account_status = 'active' WHERE LOWER(email) = 'admin'"
-    );
   }
 });

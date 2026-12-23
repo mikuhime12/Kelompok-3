@@ -1,9 +1,5 @@
 import pool from "../db.js";
 import { hasAnyPermission } from "../lib/permissions.js";
-import { runtimeConfig } from "../lib/config.js";
-
-// Endpoint yang tetap boleh dipakai saat password wajib diganti (production).
-const PASSWORD_CHANGE_ALLOWED = new Set(["/api/me", "/api/change-password", "/api/logout"]);
 
 /** Resolve the account on every request so role changes take effect immediately. */
 export async function requireAuth(req, res, next) {
@@ -16,7 +12,7 @@ export async function requireAuth(req, res, next) {
     }
 
     const { rows } = await pool.query(
-      `SELECT id, nama, email, role, account_status, email_verified_at, must_change_password
+      `SELECT id, nama, email, role, account_status, email_verified_at
          FROM "daftar_akun" WHERE id = $1`,
       [userId]
     );
@@ -41,23 +37,6 @@ export async function requireAuth(req, res, next) {
         },
       });
     }
-    // Password bawaan wajib diganti sebelum memakai API lain — ditegakkan
-    // di production. Di lokal (development) login admin/admin tetap bisa
-    // dipakai dan UI hanya mengingatkan (lihat mustChangePassword di /me).
-    const pathname = (req.originalUrl || "").split("?")[0];
-    if (
-      rows[0].must_change_password &&
-      runtimeConfig().isProduction &&
-      !PASSWORD_CHANGE_ALLOWED.has(pathname)
-    ) {
-      return res.status(403).json({
-        error: {
-          code: "PASSWORD_CHANGE_REQUIRED",
-          message: "Password bawaan wajib diganti sebelum melanjutkan.",
-        },
-      });
-    }
-
     req.user = rows[0];
     return next();
   } catch (error) {

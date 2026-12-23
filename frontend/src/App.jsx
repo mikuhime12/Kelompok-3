@@ -45,7 +45,6 @@ export default function App() {
     () => new URLSearchParams(window.location.search).get('resetToken') ?? '',
   );
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
-  const [mustChangeDismissedFor, setMustChangeDismissedFor] = useState(null);
   const [isLookupOpen, setIsLookupOpen] = useState(false);
   const canOpenAdmin = user?.role === 'admin';
   const isAdminRoute = route === '/admin' || route.startsWith('/admin/');
@@ -188,9 +187,6 @@ export default function App() {
   };
 
 
-  const mustChangePrompt =
-    user?.mustChangePassword &&
-    (user.passwordChangeRequired || mustChangeDismissedFor !== user.id);
   const authModals = (
     <>
       {authMode && (
@@ -209,14 +205,10 @@ export default function App() {
           onToggleDarkMode={toggleDarkMode}
         />
       )}
-      {(changePasswordOpen || mustChangePrompt) && user && (
+      {changePasswordOpen && user && (
         <ChangePasswordModal
           user={user}
-          required={Boolean(user.passwordChangeRequired)}
-          onClose={() => {
-            setChangePasswordOpen(false);
-            setMustChangeDismissedFor(user.id);
-          }}
+          onClose={() => setChangePasswordOpen(false)}
           onChanged={(updatedUser) => {
             setUser(updatedUser);
             setChangePasswordOpen(false);

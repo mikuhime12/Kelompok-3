@@ -1,23 +1,22 @@
 import { useState } from 'react';
-import { KeyRound, Loader2, ShieldAlert, X } from 'lucide-react';
+import { KeyRound, Loader2, X } from 'lucide-react';
 import { apiJson } from '../lib/api';
 import { useModalA11y } from '../hooks/useModalA11y';
 
 /**
- * Ganti password untuk akun yang sedang login (client maupun admin).
- * - required=true (production + password bawaan): tidak bisa ditutup
- *   sebelum password diganti.
- * - required=false: pengingat yang bisa ditunda ("Nanti saja"), dipakai
- *   di lokal agar login admin/admin tetap nyaman dipakai.
+ * Ganti password sukarela untuk akun yang sedang login (client maupun
+ * admin), dibuka dari menu Ganti Password. Tidak ada pemaksaan: akun
+ * bawaan admin/admin tetap bisa dipakai apa adanya sesuai keputusan
+ * pemilik; modal ini hanya opsi bila pengguna ingin menggantinya.
  */
-export default function ChangePasswordModal({ user, required = false, onClose, onChanged }) {
+export default function ChangePasswordModal({ user, onClose, onChanged }) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [feedback, setFeedback] = useState('');
   const [isError, setIsError] = useState(false);
   const [loading, setLoading] = useState(false);
-  const dialogRef = useModalA11y(true, required ? () => {} : onClose);
+  const dialogRef = useModalA11y(true, onClose);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -57,16 +56,14 @@ export default function ChangePasswordModal({ user, required = false, onClose, o
       className="fixed inset-0 z-[70] overflow-y-auto bg-slate-950/55 p-4 flex items-center justify-center focus:outline-none"
     >
       <div className="relative w-full max-w-md bg-white rounded-[1.75rem] p-7 sm:p-9 shadow-2xl">
-        {!required && (
-          <button
-            type="button"
-            onClick={onClose}
-            className="absolute top-4 right-4 w-9 h-9 rounded-full border border-slate-200 bg-white text-slate-600 flex items-center justify-center hover:text-slate-900"
-            aria-label="Tutup"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={onClose}
+          className="absolute top-4 right-4 w-9 h-9 rounded-full border border-slate-200 bg-white text-slate-600 flex items-center justify-center hover:text-slate-900"
+          aria-label="Tutup"
+        >
+          <X className="w-4 h-4" />
+        </button>
         <span className="w-12 h-12 rounded-2xl bg-[#173c35] text-[#d5f36a] flex items-center justify-center">
           <KeyRound className="w-6 h-6" />
         </span>
@@ -75,18 +72,8 @@ export default function ChangePasswordModal({ user, required = false, onClose, o
         </h2>
         <p className="text-sm text-slate-500 mt-1">
           {user?.email ? `Akun ${user.email}. ` : ''}
-          {required
-            ? 'Password bawaan wajib diganti sebelum melanjutkan.'
-            : user?.mustChangePassword
-              ? 'Akun ini masih memakai password bawaan. Ganti sekarang agar aman, terutama sebelum deploy.'
-              : 'Masukkan password saat ini dan password baru Anda.'}
+          Masukkan password saat ini dan password baru Anda.
         </p>
-        {user?.mustChangePassword && !required && (
-          <p className="mt-4 flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs font-semibold text-amber-800">
-            <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
-            Di production, ganti password ini wajib dan tidak bisa ditunda.
-          </p>
-        )}
 
         <form onSubmit={handleSubmit} className="space-y-4 mt-6">
           <label className="block">
@@ -142,15 +129,13 @@ export default function ChangePasswordModal({ user, required = false, onClose, o
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
             {loading ? 'Memproses…' : 'Ganti password'}
           </button>
-          {!required && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-full text-sm font-bold text-slate-500 hover:text-slate-800 py-1"
-            >
-              Nanti saja
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full text-sm font-bold text-slate-500 hover:text-slate-800 py-1"
+          >
+            Batal
+          </button>
         </form>
       </div>
     </div>

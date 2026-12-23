@@ -412,7 +412,7 @@ Respons `201`:
 ```json
 {
   "message": "Registrasi berhasil. Periksa email Anda dan klik tautan verifikasi sebelum login.",
-  "user": { "id": 1, "nama": "Alexander Pratama", "email": "alex@example.com", "role": "client", "accountStatus": "active", "emailVerified": false, "mustChangePassword": false, "passwordChangeRequired": false },
+  "user": { "id": 1, "nama": "Alexander Pratama", "email": "alex@example.com", "role": "client", "accountStatus": "active", "emailVerified": false },
   "emailDelivery": "smtp"
 }
 ```
@@ -430,7 +430,7 @@ Akun yang sudah ada sebelum migrasi verifikasi email dianggap terverifikasi (gra
 
 ### `POST /api/forgot-password`, `POST /api/reset-password`
 
-`POST /api/forgot-password` dengan `{ "email": "..." }` selalu menjawab `200` generik; bila akun ada dan tidak suspended, tautan `APP_BASE_URL/?resetToken=...` (berlaku 1 jam, sekali pakai, hash di DB) dikirim lewat SMTP. `POST /api/reset-password` dengan `{ "token": "...", "newPassword": "..." }` mengganti password, menandai email terverifikasi, mencabut kewajiban ganti password bawaan, dan mengeluarkan semua sesi akun tersebut. Token tidak valid → `400` kode `INVALID_TOKEN`.
+`POST /api/forgot-password` dengan `{ "email": "..." }` selalu menjawab `200` generik; bila akun ada dan tidak suspended, tautan `APP_BASE_URL/?resetToken=...` (berlaku 1 jam, sekali pakai, hash di DB) dikirim lewat SMTP. `POST /api/reset-password` dengan `{ "token": "...", "newPassword": "..." }` mengganti password, menandai email terverifikasi, dan mengeluarkan semua sesi akun tersebut. Token tidak valid → `400` kode `INVALID_TOKEN`.
 
 ### `POST /api/login`
 
@@ -450,7 +450,7 @@ Respons `200` dan cookie sesi `rentgo.sid`:
 ```json
 {
   "message": "Login berhasil.",
-  "user": { "id": 1, "nama": "Alexander Pratama", "email": "alex@example.com", "role": "client", "accountStatus": "active", "emailVerified": true, "mustChangePassword": false, "passwordChangeRequired": false }
+  "user": { "id": 1, "nama": "Alexander Pratama", "email": "alex@example.com", "role": "client", "accountStatus": "active", "emailVerified": true }
 }
 ```
 
@@ -461,11 +461,11 @@ Error:
 - `403` kode `ACCOUNT_SUSPENDED` — akun dinonaktifkan admin.
 - `500` — kesalahan server: `{ "message": "Terjadi kesalahan pada server." }`
 
-Akun admin bawaan `admin`/`admin` memiliki `mustChangePassword: true`. Di development login lokal tetap bisa dan UI mengingatkan; di production `passwordChangeRequired: true` dan API lain ditolak `403` kode `PASSWORD_CHANGE_REQUIRED` sampai password diganti.
+Akun admin bawaan `admin`/`admin` (migrasi 1799) tetap bisa login dan memakai API apa adanya, di lokal maupun production, sesuai keputusan pemilik: tidak ada pemaksaan ganti password atau penolakan `PASSWORD_CHANGE_REQUIRED`.
 
 ### `POST /api/change-password`
 
-Butuh sesi login. Body `{ "currentPassword": "...", "newPassword": "..." }` (password baru minimal 8 karakter dan harus berbeda). Sesi perangkat lain dikeluarkan; sesi ini dipertahankan dengan ID sesi baru. Password saat ini salah → `401` kode `WRONG_CURRENT_PASSWORD`.
+Butuh sesi login; bersifat sukarela (tidak ada pemaksaan ganti password, termasuk untuk akun bawaan `admin/admin`). Body `{ "currentPassword": "...", "newPassword": "..." }` (password baru minimal 8 karakter dan harus berbeda). Sesi perangkat lain dikeluarkan; sesi ini dipertahankan dengan ID sesi baru. Password saat ini salah → `401` kode `WRONG_CURRENT_PASSWORD`.
 
 ### `GET /api/me`, `POST /api/logout`
 
@@ -473,7 +473,7 @@ Butuh sesi login. Body `{ "currentPassword": "...", "newPassword": "..." }` (pas
 
 Semua endpoint berbasis sesi harus dipanggil browser dengan `credentials: "include"`. Atur `SESSION_SECRET`, `FRONTEND_ORIGIN`, `SESSION_SAME_SITE`, dan `SESSION_COOKIE_SECURE` pada environment backend.
 
-Untuk menyiapkan admin production, jangan ubah role lewat SQL manual: jalankan `npm run provision-admin` dari folder `backend` dengan `ADMIN_EMAIL` dan `ADMIN_PASSWORD` (minimal 12 karakter) dari environment sementara/secret manager operator. Script membuat/memperbarui akun admin dan menonaktifkan akun bawaan `admin/admin` bila email lain yang diprovision. Pendaftaran publik tidak menerima nilai role dari klien.
+Akun admin bawaan `admin/admin` tetap dipakai apa adanya (keputusan pemilik). Bila operator ingin akun admin tambahan, jangan ubah role lewat SQL manual: jalankan `npm run provision-admin` dari folder `backend` dengan `ADMIN_EMAIL` (email lain, bukan `admin`) dan `ADMIN_PASSWORD` (minimal 12 karakter) dari environment sementara/secret manager operator. Script hanya membuat/memperbarui akun admin tambahan tersebut dan tidak menonaktifkan atau mengubah akun bawaan. Pendaftaran publik tidak menerima nilai role dari klien.
 
 ### `GET /` (health check)
 

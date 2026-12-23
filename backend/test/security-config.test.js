@@ -137,9 +137,14 @@ test("provision: validasi email/password admin", () => {
     validateProvisionInput({ email: " Admin@Contoh.id ", password: "kuat-sekali-123" }),
     { email: "admin@contoh.id", password: "kuat-sekali-123", nama: "Admin" }
   );
-  assert.equal(
-    validateProvisionInput({ email: "admin", password: "kuat-sekali-123" }).email,
-    "admin"
+  // Akun bawaan admin/admin tidak boleh diubah provisioning.
+  assert.throws(
+    () => validateProvisionInput({ email: "admin", password: "kuat-sekali-123" }),
+    /tidak boleh "admin"/
+  );
+  assert.throws(
+    () => validateProvisionInput({ email: " Admin ", password: "kuat-sekali-123" }),
+    /tidak boleh "admin"/
   );
   assert.throws(
     () => validateProvisionInput({ email: "bukan-email", password: "kuat-sekali-123" }),
@@ -177,4 +182,23 @@ test("mailer: tanpa SMTP di development, tautan masuk log (fallback)", async () 
     console.log = original;
   }
   assert.ok(lines.join("\n").includes("verifyToken=abc"));
+});
+
+test("migrasi 1802: menetralkan must_change_password, rollback hanya admin bawaan", async () => {
+  const { up, down } = await import(
+    "../migrations/1802000000000_batalkan-wajib-ganti-password-admin.js"
+  );
+  const capture = (fn) => {
+    const sql = [];
+    fn({ sql: (statement) => sql.push(statement) });
+    return sql.join("\n");
+  };
+  const upSql = capture(up);
+  assert.match(upSql, /SET must_change_password = false/);
+  assert.match(upSql, /WHERE must_change_password = true/);
+  assert.doesNotMatch(upSql, /password_hash\s*=|account_status\s*=/);
+  const downSql = capture(down);
+  assert.match(downSql, /SET must_change_password = true/);
+  assert.match(downSql, /LOWER\(email\) = 'admin'/);
+  assert.match(downSql, /password_hash = '\$2b\$10\$/);
 });

@@ -276,9 +276,10 @@ Content-Type: application/json
   "newPassword": "password-test-123"
 }
 {{
-  test("ganti password 200 mustChangePassword false", () => {
+  test("ganti password sukarela 200 tanpa penanda wajib ganti", () => {
     if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode + " " + JSON.stringify(response.parsedBody));
-    if (response.parsedBody.user.mustChangePassword !== false) throw new Error("mustChangePassword harus false");
+    if ("mustChangePassword" in response.parsedBody.user) throw new Error("mustChangePassword tidak boleh ada lagi");
+    if ("passwordChangeRequired" in response.parsedBody.user) throw new Error("passwordChangeRequired tidak boleh ada lagi");
   });
 }}
 
@@ -361,12 +362,12 @@ Content-Type: application/json
   "password": "admin"
 }
 {{
-  test("login admin 200 role admin wajib ganti password bawaan", () => {
+  test("login admin/admin 200 role admin tanpa pemaksaan ganti password", () => {
     if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode + " (sudah migrate-up?)");
     if (response.parsedBody.user.role !== "admin") throw new Error("role bukan admin");
     if (response.parsedBody.user.emailVerified !== true) throw new Error("admin bawaan harusnya terverifikasi (grandfather)");
-    if (response.parsedBody.user.mustChangePassword !== true)
-      throw new Error("mustChangePassword harus true selama password masih bawaan (abaikan bila sudah diganti/provision)");
+    if ("mustChangePassword" in response.parsedBody.user) throw new Error("mustChangePassword tidak boleh ada lagi");
+    if ("passwordChangeRequired" in response.parsedBody.user) throw new Error("passwordChangeRequired tidak boleh ada lagi");
   });
 }}
 

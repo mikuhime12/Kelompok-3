@@ -89,3 +89,14 @@ npm audit/Dependabot.
 4. #45 dan #48 sebagai peningkatan kualitas berikutnya.
 5. Tutup #27/#31 setelah merge ke branch utama dan uji refresh `/admin`
    di hasil deploy (keputusan tim).
+
+## Pembaruan 23 Desember 2026 — keputusan pemilik soal admin bawaan
+
+Item keamanan lain #46 (sesi production, SSL DB, token booking) sudah
+selesai di commit `db42cb3`. Untuk kredensial admin, pemilik memutuskan
+tetap memakai akun bawaan `admin/admin` apa adanya di lokal maupun
+production: pemaksaan ganti password dan penonaktifan otomatis akun
+bawaan dibatalkan, ganti password menjadi opsi sukarela, dan
+provisioning akun admin tambahan bersifat opsional tanpa mengubah akun
+bawaan. Kredensial bawaan ini tidak diklaim sudah diamankan; issue #46
+tidak ditutup atas dasar klaim tersebut.
