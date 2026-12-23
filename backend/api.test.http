@@ -1,13 +1,16 @@
 # ============================================================================
-# Rent-Go — Test otomatis SEMUA endpoint backend (34 endpoint)
+# Rent-Go — Test otomatis SEMUA endpoint backend (termasuk auth #28/#46)
 # ----------------------------------------------------------------------------
 # Cara menjalankan (dari atas ke bawah / run-all, urutan sudah aman):
 #
-#   1. Pastikan database sudah termigrasi + ter-seed, lalu backend jalan:
+#   1. Pastikan database sudah termigrasi + ter-seed, lalu backend jalan
+#      dengan token dev khusus test lokal (agar verifikasi/reset bisa
+#      diuji tanpa SMTP; opsi ini tidak berpengaruh di production):
 #        cd backend
 #        npm run migrate-up
 #        npm run seed
-#        npm start                # http://localhost:3000
+#        ALLOW_DEV_AUTH_TOKENS=true npm start   # http://localhost:3000
+#      Di Windows PowerShell: $env:ALLOW_DEV_AUTH_TOKENS="true"; npm start
 #   2. Jalankan semua request sekaligus dengan httpyac:
 #        npx httpyac backend/api.test.http --all
 #      atau buka file ini di VS Code dengan ekstensi "httpyac" lalu
@@ -17,14 +20,16 @@
 # - Assertion memakai blok script httpyac {{ test(...) }}; tiap request
 #   gagal (merah) bila status/isi respons tidak sesuai harapan.
 # - Sesi login (cookie) diteruskan otomatis antar-request oleh httpyac.
-#   Alurnya: publik -> register+login user test -> booking -> login admin
-#   -> endpoint admin -> cancel booking -> logout.
+#   Alurnya: publik -> register+verifikasi+login user test -> reset &
+#   ganti password -> booking -> login admin -> endpoint admin -> cancel
+#   booking -> logout.
 # - Data yang dibuat: 1 user test unik (email pakai timestamp), 1 booking
 #   yang di akhir dibatalkan, 1 kendaraan test yang di akhir di-soft-delete.
 #   Role/status user test dikembalikan seperti semula; matriks izin role
 #   dikirim balik persis seperti hasil GET (tidak mengubah izin apa pun).
-# - Rate limit backend: register maks 5/jam dan login maks 10/15 menit per
-#   IP, jadi jangan menjalankan run-all berkali-kali dalam waktu singkat.
+# - Rate limit backend: register maks 5/jam, login maks 10/15 menit, dan
+#   email verifikasi/reset maks 5/jam per IP+email, jadi jangan menjalankan
+#   run-all berkali-kali dalam waktu singkat.
 # - Endpoint upload foto ada di bagian paling bawah sebagai request MANUAL
 #   (dikomentari) karena butuh file gambar contoh + Supabase Storage.
 # ============================================================================
@@ -139,12 +144,59 @@ Content-Type: application/json
   "password": "password-test-123"
 }
 {{
-  test("register 201 role client", () => {
+  test("register 201 role client belum terverifikasi", () => {
     if (response.statusCode !== 201) throw new Error("HTTP " + response.statusCode + " " + JSON.stringify(response.parsedBody));
     if (response.parsedBody.user.role !== "client") throw new Error("role bukan client");
+    if (response.parsedBody.user.emailVerified !== false) throw new Error("user baru harusnya belum terverifikasi");
+    if (!response.parsedBody.devVerificationToken)
+      throw new Error("devVerificationToken kosong; jalankan backend dengan ALLOW_DEV_AUTH_TOKENS=true");
   });
   exports.testUserId = response.parsedBody.user.id;
   exports.testEmail = response.parsedBody.user.email;
+  exports.verifyToken = response.parsedBody.devVerificationToken;
+}}
+
+### 09a. Login sebelum verifikasi harus ditolak — POST /api/login (403)
+POST {{baseUrl}}/api/login
+Content-Type: application/json
+
+{
+  "email": "{{testEmail}}",
+  "password": "password-test-123"
+}
+{{
+  test("login belum terverifikasi 403 EMAIL_NOT_VERIFIED", () => {
+    if (response.statusCode !== 403) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.error.code !== "EMAIL_NOT_VERIFIED") throw new Error("kode error beda");
+  });
+}}
+
+### 09b. Kirim ulang verifikasi — POST /api/resend-verification
+POST {{baseUrl}}/api/resend-verification
+Content-Type: application/json
+
+{
+  "email": "{{testEmail}}"
+}
+{{
+  test("resend verifikasi 200 + token dev baru", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (!response.parsedBody.devVerificationToken) throw new Error("token dev kosong");
+  });
+  exports.verifyToken = response.parsedBody.devVerificationToken;
+}}
+
+### 09c. Verifikasi email — POST /api/verify-email
+POST {{baseUrl}}/api/verify-email
+Content-Type: application/json
+
+{
+  "token": "{{verifyToken}}"
+}
+{{
+  test("verify email 200", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode + " " + JSON.stringify(response.parsedBody));
+  });
 }}
 
 ### 10. Login user test — POST /api/login
@@ -171,12 +223,93 @@ GET {{baseUrl}}/api/me
   });
 }}
 
+### 11a. Lupa password — POST /api/forgot-password
+POST {{baseUrl}}/api/forgot-password
+Content-Type: application/json
+
+{
+  "email": "{{testEmail}}"
+}
+{{
+  test("forgot password 200 generik + token dev", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (!response.parsedBody.devResetToken) throw new Error("devResetToken kosong");
+  });
+  exports.resetToken = response.parsedBody.devResetToken;
+}}
+
+### 11b. Reset password — POST /api/reset-password
+POST {{baseUrl}}/api/reset-password
+Content-Type: application/json
+
+{
+  "token": "{{resetToken}}",
+  "newPassword": "password-reset-123"
+}
+{{
+  test("reset password 200", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode + " " + JSON.stringify(response.parsedBody));
+  });
+}}
+
+### 11c. Login lagi setelah reset (sesi lama mati) — POST /api/login
+POST {{baseUrl}}/api/login
+Content-Type: application/json
+
+{
+  "email": "{{testEmail}}",
+  "password": "password-reset-123"
+}
+{{
+  test("login password hasil reset 200", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.user.id !== testUserId) throw new Error("user id beda");
+  });
+}}
+
+### 11d. Ganti password saat login — POST /api/change-password
+POST {{baseUrl}}/api/change-password
+Content-Type: application/json
+
+{
+  "currentPassword": "password-reset-123",
+  "newPassword": "password-test-123"
+}
+{{
+  test("ganti password 200 mustChangePassword false", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode + " " + JSON.stringify(response.parsedBody));
+    if (response.parsedBody.user.mustChangePassword !== false) throw new Error("mustChangePassword harus false");
+  });
+}}
+
 ### 12. Histori booking saya (masih kosong) — GET /api/bookings/mine
 GET {{baseUrl}}/api/bookings/mine
 {{
   test("bookings mine 200 berupa daftar", () => {
     if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
     if (!Array.isArray(response.parsedBody.data)) throw new Error("data bukan daftar");
+  });
+}}
+
+### 12a. Idempotency-Key terlalu pendek ditolak — POST /api/bookings (422)
+POST {{baseUrl}}/api/bookings
+Content-Type: application/json
+Idempotency-Key: pendek
+
+{
+  "vehicleId": "{{vehicleId}}",
+  "cityId": "{{cityId}}",
+  "rentalType": "self",
+  "pickupAt": "{{pickupAt}}",
+  "returnAt": "{{returnAt}}",
+  "customer": {
+    "name": "User Test API",
+    "phone": "+6281234567890"
+  }
+}
+{{
+  test("idempotency key pendek 422", () => {
+    if (response.statusCode !== 422) throw new Error("HTTP " + response.statusCode);
   });
 }}
 
@@ -226,9 +359,12 @@ Content-Type: application/json
   "password": "admin"
 }
 {{
-  test("login admin 200 role admin", () => {
+  test("login admin 200 role admin wajib ganti password bawaan", () => {
     if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode + " (sudah migrate-up?)");
     if (response.parsedBody.user.role !== "admin") throw new Error("role bukan admin");
+    if (response.parsedBody.user.emailVerified !== true) throw new Error("admin bawaan harusnya terverifikasi (grandfather)");
+    if (response.parsedBody.user.mustChangePassword !== true)
+      throw new Error("mustChangePassword harus true selama password masih bawaan (abaikan bila sudah diganti/provision)");
   });
 }}
 
@@ -518,6 +654,24 @@ GET {{baseUrl}}/api/me
 {{
   test("me tanpa sesi 401", () => {
     if (response.statusCode !== 401) throw new Error("HTTP " + response.statusCode + ", harusnya 401");
+  });
+}}
+
+### 38. Token booking via query string ditolak — GET /api/bookings/:bookingId?token= (404, setelah logout)
+GET {{baseUrl}}/api/bookings/{{bookingId}}?token={{bookingToken}}
+{{
+  test("query token 404", () => {
+    if (response.statusCode !== 404) throw new Error("HTTP " + response.statusCode + ", harusnya 404");
+  });
+}}
+
+### 39. Token booking via header tetap diterima — GET /api/bookings/:bookingId (200)
+GET {{baseUrl}}/api/bookings/{{bookingId}}
+X-Booking-Token: {{bookingToken}}
+{{
+  test("header token 200", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
+    if (response.parsedBody.data.id !== bookingId) throw new Error("booking id beda");
   });
 }}
 

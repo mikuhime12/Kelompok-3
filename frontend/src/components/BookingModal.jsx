@@ -142,7 +142,7 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
             </dl>
             {user ? (
               <p className="text-xs text-slate-500">Pantau status dan batalkan pesanan lewat menu <b>Historis</b>. Tim Rent-Go akan menghubungi WhatsApp Anda.</p>
-            ) : (
+            ) : booking.accessToken ? (
               <div className="text-xs text-left text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
                 <p>Anda memesan tanpa akun. <b>Simpan nomor pesanan dan kode akses</b> ini; kode tidak ditampilkan lagi.</p>
                 <p className="font-mono text-[10px] break-all">{booking.accessToken}</p>
@@ -150,6 +150,12 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
                   <Copy className="w-3 h-3" /> {copied ? 'Tersalin' : 'Salin nomor & kode'}
                 </button>
               </div>
+            ) : (
+              <p className="text-xs text-slate-500">
+                Pesanan ini sudah tercatat sebelumnya (pengiriman ulang terdeteksi),
+                jadi kode akses tidak ditampilkan lagi. Gunakan kode akses dari
+                pemesanan pertama lewat menu <b>Cek Pesanan</b>.
+              </p>
             )}
             <button
               type="button"

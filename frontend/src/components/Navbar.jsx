@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Headphones, Menu, X, LogOut, CarFront, History, Moon, Sun, LayoutDashboard, ClipboardList } from 'lucide-react';
+import { Headphones, Menu, X, LogOut, CarFront, History, Moon, Sun, LayoutDashboard, ClipboardList, KeyRound } from 'lucide-react';
 
 export default function Navbar({
   onSelectCategory,
@@ -8,6 +8,7 @@ export default function Navbar({
   onOpenAuth,
   onOpenAdmin,
   onOpenLookup,
+  onOpenChangePassword,
   isAdmin = false,
   isLoggedIn = false,
   historyCount = 0,
@@ -136,6 +137,9 @@ export default function Navbar({
               <span>Bantuan</span>
             </a>
 
+            {isLoggedIn && <button type="button" onClick={onOpenChangePassword} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-emerald-800 transition px-1 py-1.5">
+              <KeyRound className="w-3.5 h-3.5 text-purple-600" /> Ganti Password
+            </button>}
             {isLoggedIn && <button type="button" onClick={onLogout} className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 hover:text-emerald-800 transition px-2 py-1.5">
               <LogOut className="w-3.5 h-3.5" /> Keluar
             </button>}
@@ -245,6 +249,14 @@ export default function Navbar({
                       {historyCount > 99 ? '99+' : historyCount}
                     </span>
                   )}
+                </button>}
+                {isLoggedIn && <button
+                  type="button"
+                  onClick={() => { setMobileMenuOpen(false); onOpenChangePassword?.(); }}
+                  className="flex items-center gap-1.5 text-xs font-semibold text-slate-600"
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-purple-600" />
+                  <span>Ganti Password</span>
                 </button>}
               </div>
               {isLoggedIn ? <button type="button" onClick={() => { setMobileMenuOpen(false); onLogout(); }} className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 px-3 py-1.5 rounded-lg border border-slate-200">

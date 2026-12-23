@@ -15,7 +15,7 @@ Aplikasi ini dilengkapi dengan sistem autentikasi berbasis role, CRUD data kenda
 - Workflow **CD** berjalan setelah workflow CI pada `main` selesai sukses, lalu deploy backend terlebih dahulu dan frontend sesudahnya ke Vercel.
 - Deploy hanya proyek frontend ke Vercel dengan Root Directory `frontend`; backend tetap berjalan pada hosting backend yang sudah disiapkan. Isi variabel Vercel `BACKEND_URL` dengan origin backend HTTPS tanpa path, lalu matikan **Automatic Git Deployments** untuk proyek frontend.
 - Tambahkan GitHub Actions secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, dan `VERCEL_FRONTEND_PROJECT_ID`. Jangan menaruh nilainya di repository.
-- Environment backend tetap di hosting backend: `NODE_ENV=production`, `DATABASE_URL`, `SESSION_SECRET` acak minimal 32 karakter, `FRONTEND_ORIGIN` berisi domain frontend, `SESSION_COOKIE_SECURE=true`, dan `SESSION_SAME_SITE=lax`. Tambahkan `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, dan `SUPABASE_BUCKET` bila memakai upload foto.
+- Environment backend tetap di hosting backend: `NODE_ENV=production`, `DATABASE_URL` dengan `sslmode=verify-full` (+ `DB_CA_CERT_PATH`/`DB_CA_CERT` berisi CA penyedia database), `SESSION_SECRET` acak minimal 32 karakter (placeholder ditolak), `FRONTEND_ORIGIN` dan `APP_BASE_URL` berisi domain frontend, `SESSION_COOKIE_SECURE=true`, `SESSION_SAME_SITE=lax`, serta SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`) agar verifikasi email dan reset password terkirim. Tambahkan `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, dan `SUPABASE_BUCKET` bila memakai upload foto.
 - Frontend production memakai `/api` relatif melalui rewrite ke `BACKEND_URL`. Semua variabel `VITE_*` terlihat di browser dan tidak boleh berisi secret.
 
 ## Kredit Foto Armada
@@ -41,25 +41,26 @@ Foto kendaraan armada berasal dari Wikimedia Commons. Gambar berlisensi CC BY-SA
 ## Menjalankan dengan Supabase (database hosting)
 
 1. Buat project di Supabase, lalu ambil connection string: **Project Settings → Database → Connection string**.
-   Gunakan **Session pooler** (port 5432). Tambahkan `?sslmode=no-verify` di akhir URL agar migrasi bisa terhubung lewat SSL.
+   Gunakan **Session pooler** (port 5432) dan tambahkan `?sslmode=verify-full` di akhir URL. Unduh sertifikat CA di **Project Settings → Database → SSL Configuration**, simpan sebagai file PEM di mesin/server (jangan commit), lalu isi `DB_CA_CERT_PATH` (atau `DB_CA_CERT`) di `backend/.env`. Tanpa CA yang cocok koneksi SSL ditolak; `sslmode=no-verify` hanya fallback eksplisit lewat `DB_SSL_ALLOW_NO_VERIFY=true` dan tidak disarankan untuk production.
 2. Salin `backend/.env.example` menjadi `backend/.env`, isi `DATABASE_URL`, `SESSION_SECRET`, dan `FRONTEND_ORIGIN`.
 3. Di folder `backend`: `npm install`, `npm run migrate -- up`, lalu `npm run seed`.
    Migrasi terakhir mengaktifkan Row Level Security agar tabel tidak terbuka lewat API publik Supabase.
 4. Jalankan backend: `npm start` (folder `backend`), frontend: `npm run dev` (folder `frontend`).
-5. Provision akun admin tanpa menaruh password di kode: atur `ADMIN_EMAIL` dan `ADMIN_PASSWORD` di environment sementara/secret manager operator, lalu jalankan `npm run provision-admin` dari folder `backend`; bersihkan variabel setelah selesai. Password harus unik, kuat, minimal 12 karakter, dan tidak dimasukkan ke command yang tercatat.
+5. Akun admin bawaan `admin`/`admin` dari migrasi hanya untuk lokal: login dengannya tetap bisa di development, tetapi UI mengingatkan untuk mengganti password dan di production backend menolak memakai API lain sebelum password diganti. Untuk production, provision akun admin sungguhan tanpa menaruh password di kode: atur `ADMIN_EMAIL` dan `ADMIN_PASSWORD` di environment sementara/secret manager operator, lalu jalankan `npm run provision-admin` dari folder `backend`; bersihkan variabel setelah selesai. Password harus unik, kuat, minimal 12 karakter, dan tidak dimasukkan ke command yang tercatat. Bila email yang diprovision bukan `admin`, akun bawaan yang masih memakai password bawaan otomatis dinonaktifkan.
 
 ### Deployment ke Vercel
 
 - Ikuti pengaturan proyek dan secrets pada bagian CI/CD. Rewrite frontend meneruskan `/api/*` ke `BACKEND_URL`, lalu fallback mengirim rute SPA ke `index.html`.
 - Karena frontend dan API memakai origin browser yang sama melalui rewrite, cookie sesi production memakai `SESSION_SAME_SITE=lax` dan `SESSION_COOKIE_SECURE=true`.
 - Jalankan migrasi secara terpisah pada database target setelah backup dan pemeriksaan perubahan. Workflow deploy tidak menjalankan migrasi otomatis.
-- Migrasi menangguhkan akun bootstrap lama. Setelah migrasi, jalankan prosedur provisioning di atas dengan password baru yang hanya diketahui operator; prosedur ini mengganti hash, mengaktifkan akun, dan memberi role admin.
+- Setelah migrasi, jalankan prosedur provisioning di atas dengan password baru yang hanya diketahui operator; prosedur ini membuat/memperbarui akun admin (hash diganti, akun aktif, email terverifikasi) dan menonaktifkan akun bawaan `admin/admin` bila email lain yang diprovision. Akun lama yang sudah ada sebelum migrasi verifikasi email dianggap terverifikasi (tidak terkunci); pendaftar baru wajib verifikasi email sebelum login.
 
 ## Cakupan fitur
 
 | Fitur | Status |
 |---|---|
 | Autentikasi berbasis role (client, admin), sesi di database, rate limiting login/registrasi | ✅ |
+| Verifikasi email pendaftar baru, kirim ulang verifikasi, lupa/reset password via tautan email, ganti password saat login (client & admin) | ✅ (pengiriman email perlu env SMTP; tanpa SMTP tautan hanya masuk log server di development) |
 | Daftar armada, pencarian, filter kota/jenis/kategori/tanggal (stok dicek server) | ✅ |
 | Pemesanan nyata ke server (harga, ketersediaan, idempotency), riwayat akun, pembatalan | ✅ |
 | Cek status & pembatalan pesanan tanpa akun (nomor pesanan + kode akses, menu **Cek Pesanan**) | ✅ |
@@ -76,7 +77,8 @@ Foto kendaraan armada berasal dari Wikimedia Commons. Gambar berlisensi CC BY-SA
 
 ## Pengujian
 
-- `cd backend && npm test` menjalankan tes unit; tes integrasi (login, role, booking, idempotency, stok habis, admin) otomatis dilewati bila `TEST_DATABASE_URL` kosong.
+- `cd backend && npm test` menjalankan tes unit (termasuk konfigurasi production/SSL/token); tes integrasi (login, verifikasi email, reset/ganti password, role, booking, idempotency, stok habis, admin, provisioning) otomatis dilewati bila `TEST_DATABASE_URL` kosong.
+- `cd backend && npm run test:api` menjalankan `api.test.http` (47 request) melawan backend lokal yang sudah termigrasi+seed dan dijalankan dengan `ALLOW_DEV_AUTH_TOKENS=true` agar alur verifikasi/reset bisa diuji tanpa SMTP (opsi ini tidak berpengaruh di production).
 - Menjalankan tes integrasi lokal: buat database kosong, jalankan migrasi + seed ke database itu, lalu
   `TEST_DATABASE_URL=postgres://user:pass@localhost:5432/rentgo_test npm test`.
   Jangan arahkan ke database produksi: tes membuat akun/pesanan uji (pesanan dibatalkan setelah tes).
@@ -85,4 +87,6 @@ Foto kendaraan armada berasal dari Wikimedia Commons. Gambar berlisensi CC BY-SA
 ## Catatan keamanan operasional
 
 - Pembatas login/registrasi dan beberapa endpoint memakai memori proses. Ini sesuai hanya untuk satu instance. Sebelum menjalankan backend pada beberapa instance atau fungsi serverless, pindahkan counter ke Redis/Upstash atau tabel PostgreSQL dengan operasi atomik dan masa kedaluwarsa agar pembatas tetap konsisten lintas instance.
-- Akun bootstrap lama ditangguhkan oleh migrasi; setelah migrasi, operator dapat menjalankan `npm run provision-admin` dengan `ADMIN_EMAIL` dan `ADMIN_PASSWORD` yang disediakan melalui secret manager/environment sementara. Bersihkan environment setelah provisioning.
+- Akun bawaan `admin/admin` ditandai wajib ganti password: di development login lokal tetap bisa (UI mengingatkan), di production API lain ditolak sampai password diganti lewat menu **Ganti Password** atau akun diprovision ulang. Operator dapat menjalankan `npm run provision-admin` dengan `ADMIN_EMAIL` dan `ADMIN_PASSWORD` yang disediakan melalui secret manager/environment sementara; bersihkan environment setelah provisioning.
+- Konfigurasi production tidak mati diam-diam: secret placeholder/fallback ditolak, `SESSION_COOKIE_SECURE=false` ditolak, dan bila `NODE_ENV` kosong tetapi ada sinyal production (origin https non-localhost/database remote/cookie secure) backend memperlakukannya sebagai production. SSL database remote diverifikasi penuh secara bawaan; `no-verify` hanya lewat opt-in eksplisit `DB_SSL_ALLOW_NO_VERIFY=true`.
+- Kode akses booking hanya disimpan sebagai hash SHA-256 dan hanya diterima lewat header `X-Booking-Token` (bukan query string); replay Idempotency-Key (minimal 16 karakter, terikat akun/IP) tidak mengembalikan kode akses. Token verifikasi/reset juga disimpan sebagai hash, sekali pakai, dan kedaluwarsa (24 jam/1 jam).

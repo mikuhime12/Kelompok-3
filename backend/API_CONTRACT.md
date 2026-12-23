@@ -145,7 +145,7 @@ Pemesanan. Mengikuti [model Booking](#booking-pemesanan). `id` adalah UUID; book
 | `discount` | integer | Default `0` |
 | `total` | integer | Wajib. `vehicle_subtotal + driver_subtotal − discount` |
 | `currency` | varchar(3) | Default `IDR` |
-| `access_token` | varchar(64) | Token akses booking tamu, wajib, unik |
+| `access_token_hash` | varchar(64) | Hash SHA-256 kode akses booking tamu, wajib, unik (token asli tidak disimpan; hanya dikembalikan sekali saat booking dibuat dan diterima lewat header `X-Booking-Token`) |
 | `idempotency_key` | varchar(100) | Unik. Mencegah pembuatan booking ganda |
 | `cancel_reason` | text | Diisi saat pembatalan |
 | `created_at` | timestamptz | Default `now()` |
@@ -155,7 +155,8 @@ Constraint:
 - `CHECK (return_at > pickup_at)`
 - `CHECK (total = vehicle_subtotal + driver_subtotal - discount)`
 - `UNIQUE (idempotency_key)`
-- `UNIQUE (access_token)`
+- `UNIQUE (access_token_hash)`
+- `UNIQUE (idempotency_scope, idempotency_key)` parsial: Idempotency-Key (16–100 karakter) terikat akun login/IP tamu
 
 Status booking: `pending_confirmation`, `confirmed`, `ongoing`, `completed`, `cancelled`, `rejected` (lihat [model Booking](#booking-pemesanan) untuk transisi).
 
@@ -374,7 +375,7 @@ Endpoint sesi ada di `backend/routes/auth.js` dan dipasang dari `backend/server.
 
 ### `POST /api/register`
 
-Mendaftarkan akun baru ke tabel `daftar_akun`. Password di-hash dengan bcrypt (10 rounds).
+Mendaftarkan akun baru ke tabel `daftar_akun` (role `client`). Password di-hash dengan bcrypt (10 rounds). Akun baru **belum terverifikasi**: backend membuat token verifikasi (hash SHA-256 di `auth_tokens`, berlaku 24 jam, sekali pakai) dan mengirim tautan `APP_BASE_URL/?verifyToken=...` lewat SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`). Tanpa SMTP, tautan hanya ditulis ke log server di development; di production email tidak terkirim dan respons memuat `emailDelivery: "unconfigured"`.
 
 Request:
 
@@ -386,21 +387,32 @@ Validasi server:
 - `nama`, `email`, `password` wajib diisi (string, tidak kosong).
 - `nama` dan `email` maksimal 100 karakter.
 - `email` harus format email valid (`^[^\s@]+@[^\s@]+\.[^\s@]+$`), dinormalisasi ke huruf kecil.
-- `password` maksimal 72 byte (batas input bcrypt).
+- `password` minimal 8 karakter, maksimal 72 byte (batas input bcrypt).
 
 Respons `201`:
 
 ```json
 {
-  "message": "Registrasi berhasil. Silakan login.",
-  "user": { "id": 1, "nama": "Alexander Pratama", "email": "alex@example.com", "role": "client" }
+  "message": "Registrasi berhasil. Periksa email Anda dan klik tautan verifikasi sebelum login.",
+  "user": { "id": 1, "nama": "Alexander Pratama", "email": "alex@example.com", "role": "client", "accountStatus": "active", "emailVerified": false, "mustChangePassword": false, "passwordChangeRequired": false },
+  "emailDelivery": "smtp"
 }
 ```
 
 Error:
-- `400` — field kosong / format email salah / password terlalu panjang: `{ "message": "..." }`
+- `400` — field kosong / format email salah / password tidak valid: `{ "message": "..." }`
 - `409` — email sudah terdaftar: `{ "message": "Email sudah terdaftar." }`
 - `500` — kesalahan server: `{ "message": "Terjadi kesalahan pada server." }`
+
+Akun yang sudah ada sebelum migrasi verifikasi email dianggap terverifikasi (grandfather), termasuk akun admin bawaan.
+
+### `POST /api/verify-email`, `POST /api/resend-verification`
+
+`POST /api/verify-email` dengan `{ "token": "..." }` menandai email terverifikasi; token salah/kedaluwarsa/sudah dipakai → `400` kode `INVALID_TOKEN`. `POST /api/resend-verification` dengan `{ "email": "..." }` selalu menjawab `200` generik (anti-enumerasi) dan hanya benar-benar mengirim bila akun ada, belum terverifikasi, dan tidak suspended; dibatasi 5/jam per IP+email. Token lama dibatalkan setiap token baru diterbitkan.
+
+### `POST /api/forgot-password`, `POST /api/reset-password`
+
+`POST /api/forgot-password` dengan `{ "email": "..." }` selalu menjawab `200` generik; bila akun ada dan tidak suspended, tautan `APP_BASE_URL/?resetToken=...` (berlaku 1 jam, sekali pakai, hash di DB) dikirim lewat SMTP. `POST /api/reset-password` dengan `{ "token": "...", "newPassword": "..." }` mengganti password, menandai email terverifikasi, mencabut kewajiban ganti password bawaan, dan mengeluarkan semua sesi akun tersebut. Token tidak valid → `400` kode `INVALID_TOKEN`.
 
 ### `POST /api/login`
 
@@ -420,28 +432,30 @@ Respons `200` dan cookie sesi `rentgo.sid`:
 ```json
 {
   "message": "Login berhasil.",
-  "user": { "id": 1, "nama": "Alexander Pratama", "email": "alex@example.com", "role": "client" }
+  "user": { "id": 1, "nama": "Alexander Pratama", "email": "alex@example.com", "role": "client", "accountStatus": "active", "emailVerified": true, "mustChangePassword": false, "passwordChangeRequired": false }
 }
 ```
 
 Error:
 - `400` — field kosong: `{ "message": "Email dan password wajib diisi." }`
 - `401` — email/password salah: `{ "message": "Email atau password salah." }`
+- `403` kode `EMAIL_NOT_VERIFIED` — email belum terverifikasi.
+- `403` kode `ACCOUNT_SUSPENDED` — akun dinonaktifkan admin.
 - `500` — kesalahan server: `{ "message": "Terjadi kesalahan pada server." }`
+
+Akun admin bawaan `admin`/`admin` memiliki `mustChangePassword: true`. Di development login lokal tetap bisa dan UI mengingatkan; di production `passwordChangeRequired: true` dan API lain ditolak `403` kode `PASSWORD_CHANGE_REQUIRED` sampai password diganti.
+
+### `POST /api/change-password`
+
+Butuh sesi login. Body `{ "currentPassword": "...", "newPassword": "..." }` (password baru minimal 8 karakter dan harus berbeda). Sesi perangkat lain dikeluarkan; sesi ini dipertahankan dengan ID sesi baru. Password saat ini salah → `401` kode `WRONG_CURRENT_PASSWORD`.
 
 ### `GET /api/me`, `POST /api/logout`
 
-`GET /api/me` memvalidasi sesi dan mengembalikan `{ "user": { "id", "nama", "email", "role" } }`. Tanpa sesi yang valid, respons `401`. `POST /api/logout` menghancurkan sesi di server dan menghapus cookie; respons `204`.
+`GET /api/me` memvalidasi sesi dan mengembalikan `{ "user": { ... } }` seperti respons login. Tanpa sesi yang valid, respons `401`. `POST /api/logout` menghancurkan sesi di server dan menghapus cookie; respons `204`.
 
 Semua endpoint berbasis sesi harus dipanggil browser dengan `credentials: "include"`. Atur `SESSION_SECRET`, `FRONTEND_ORIGIN`, `SESSION_SAME_SITE`, dan `SESSION_COOKIE_SECURE` pada environment backend.
 
-Untuk menyiapkan admin pertama setelah migrasi, daftarkan akun melalui form biasa lalu ubah role akun tersebut langsung di database:
-
-```sql
-UPDATE "daftar_akun" SET role = 'admin' WHERE LOWER(email) = LOWER('admin@example.com');
-```
-
-Pendaftaran publik tidak menerima nilai role dari klien.
+Untuk menyiapkan admin production, jangan ubah role lewat SQL manual: jalankan `npm run provision-admin` dari folder `backend` dengan `ADMIN_EMAIL` dan `ADMIN_PASSWORD` (minimal 12 karakter) dari environment sementara/secret manager operator. Script membuat/memperbarui akun admin dan menonaktifkan akun bawaan `admin/admin` bila email lain yang diprovision. Pendaftaran publik tidak menerima nilai role dari klien.
 
 ### `GET /` (health check)
 

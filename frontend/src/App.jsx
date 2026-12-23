@@ -10,8 +10,9 @@ import BookingModal from './components/BookingModal';
 import HistoryModal from './components/HistoryModal';
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 import OrderLookupModal from './components/OrderLookupModal';
+import ChangePasswordModal from './components/ChangePasswordModal';
 import { HUBS } from './data/hubsData';
-import { apiFetch } from './lib/api';
+import { apiFetch, apiJson } from './lib/api';
 import { defaultRange } from './lib/datetime';
 import { useApi, useDebounced } from './hooks/useApi';
 
@@ -20,7 +21,9 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [route, setRoute] = useState(() => window.location.pathname);
   const isLoggedIn = Boolean(user);
-  const [authMode, setAuthMode] = useState(null);
+  const [authMode, setAuthMode] = useState(() =>
+    new URLSearchParams(window.location.search).get('resetToken') ? 'reset' : null,
+  );
   const [isDarkMode, setIsDarkMode] = useState(() => {
     const savedTheme = localStorage.getItem('rent-go-theme');
     if (savedTheme) return savedTheme === 'dark';
@@ -37,6 +40,12 @@ export default function App() {
   const [initialRange] = useState(defaultRange);
   const [appliedRange, setAppliedRange] = useState(null); // diisi setelah pengguna menekan "Cari"
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [authNotice, setAuthNotice] = useState('');
+  const [resetToken, setResetToken] = useState(
+    () => new URLSearchParams(window.location.search).get('resetToken') ?? '',
+  );
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [mustChangeDismissedFor, setMustChangeDismissedFor] = useState(null);
   const [isLookupOpen, setIsLookupOpen] = useState(false);
   const canOpenAdmin = user?.role === 'admin';
   const isAdminRoute = route === '/admin' || route.startsWith('/admin/');
@@ -63,6 +72,26 @@ export default function App() {
   }, [isDarkMode]);
 
   const toggleDarkMode = () => setIsDarkMode((currentMode) => !currentMode);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const verifyToken = params.get('verifyToken');
+    const reset = params.get('resetToken');
+    if (!verifyToken && !reset) return;
+    params.delete('verifyToken');
+    params.delete('resetToken');
+    const query = params.toString();
+    window.history.replaceState(
+      null, '', window.location.pathname + (query ? `?${query}` : '') + window.location.hash,
+    );
+    if (reset) return; // mode reset sudah dibuka dari state awal
+    apiJson('/api/verify-email', { method: 'POST', json: { token: verifyToken } })
+      .then((data) => {
+        setAuthNotice(data.message || 'Email berhasil diverifikasi. Silakan login.');
+        setAuthMode('login');
+      })
+      .catch((error) => setAuthNotice(error.message || 'Verifikasi email gagal.'));
+  }, []);
 
   useEffect(() => {
     const onPopState = () => setRoute(window.location.pathname);
@@ -158,6 +187,62 @@ export default function App() {
     }
   };
 
+
+  const mustChangePrompt =
+    user?.mustChangePassword &&
+    (user.passwordChangeRequired || mustChangeDismissedFor !== user.id);
+  const authModals = (
+    <>
+      {authMode && (
+        <LoginScreen
+          key={authMode}
+          initialMode={authMode}
+          resetToken={resetToken}
+          onLogin={(authenticatedUser) => {
+            setUser(authenticatedUser);
+            setAuthMode(null);
+            setResetToken('');
+            if (authenticatedUser?.role === 'admin') navigateTo('/admin');
+          }}
+          onClose={() => { setAuthMode(null); setResetToken(''); }}
+          isDarkMode={isDarkMode}
+          onToggleDarkMode={toggleDarkMode}
+        />
+      )}
+      {(changePasswordOpen || mustChangePrompt) && user && (
+        <ChangePasswordModal
+          user={user}
+          required={Boolean(user.passwordChangeRequired)}
+          onClose={() => {
+            setChangePasswordOpen(false);
+            setMustChangeDismissedFor(user.id);
+          }}
+          onChanged={(updatedUser) => {
+            setUser(updatedUser);
+            setChangePasswordOpen(false);
+            setAuthNotice('Password berhasil diganti.');
+          }}
+        />
+      )}
+      {authNotice && (
+        <div
+          role="status"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[80] max-w-md w-[calc(100%-2rem)] rounded-2xl bg-[#173c35] text-white px-5 py-4 shadow-2xl flex items-start gap-3"
+        >
+          <p className="text-sm font-semibold flex-1">{authNotice}</p>
+          <button
+            type="button"
+            onClick={() => setAuthNotice('')}
+            className="text-white/70 hover:text-white text-sm font-bold"
+            aria-label="Tutup pemberitahuan"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+    </>
+  );
+
   if (isAdminRoute) {
     return (
       <Suspense fallback={<div className="min-h-screen grid place-items-center text-slate-500">Memuat halaman admin…</div>}>
@@ -169,23 +254,11 @@ export default function App() {
             onLogout={handleLogout}
             onBackHome={() => navigateTo('/')}
             onOpenAuth={setAuthMode}
+            onOpenChangePassword={() => setChangePasswordOpen(true)}
             isDarkMode={isDarkMode}
             onToggleDarkMode={toggleDarkMode}
           />
-          {authMode && (
-            <LoginScreen
-              key={authMode}
-              initialMode={authMode}
-              onLogin={(authenticatedUser) => {
-                setUser(authenticatedUser);
-                setAuthMode(null);
-                if (authenticatedUser?.role === 'admin') navigateTo('/admin');
-              }}
-              onClose={() => setAuthMode(null)}
-              isDarkMode={isDarkMode}
-              onToggleDarkMode={toggleDarkMode}
-            />
-          )}
+          {authModals}
         </>
       </Suspense>
     );
@@ -201,6 +274,7 @@ export default function App() {
         onOpenAuth={setAuthMode}
         onOpenAdmin={() => navigateTo('/admin')}
         onOpenLookup={() => setIsLookupOpen(true)}
+        onOpenChangePassword={() => setChangePasswordOpen(true)}
         isAdmin={canOpenAdmin}
         isLoggedIn={isLoggedIn}
         historyCount={history.data?.length ?? 0}
@@ -297,20 +371,7 @@ export default function App() {
 
       <OrderLookupModal isOpen={isLookupOpen} onClose={() => setIsLookupOpen(false)} />
 
-      {authMode && (
-        <LoginScreen
-          key={authMode}
-          initialMode={authMode}
-          onLogin={(authenticatedUser) => {
-            setUser(authenticatedUser);
-            setAuthMode(null);
-            if (authenticatedUser?.role === 'admin') navigateTo('/admin');
-          }}
-          onClose={() => setAuthMode(null)}
-          isDarkMode={isDarkMode}
-          onToggleDarkMode={toggleDarkMode}
-        />
-      )}
+      {authModals}
 
     </div>
   );

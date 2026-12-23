@@ -11,7 +11,8 @@
     "migrate": "node-pg-migrate --envPath .env",
     "seed": "node seed.js",
     "migrate-up": "node-pg-migrate up --envPath .env",
-    "test:api": "npx --yes httpyac api.test.http --all"
+    "test:api": "npx --yes httpyac api.test.http --all",
+    "provision-admin": "node scripts/provision-admin.js"
   },
   "keywords": [],
   "author": "",
@@ -23,6 +24,7 @@
     "dotenv": "^18.0.9",
     "express": "^5.3.0",
     "express-session": "^1.18.2",
+    "nodemailer": "^11.1.0",
     "pg": "^8.23.1"
   },
   "devDependencies": {

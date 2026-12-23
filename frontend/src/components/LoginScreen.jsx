@@ -4,42 +4,113 @@ import { ArrowRight, CarFront, KeyRound, Mail, Moon, Sun, X } from 'lucide-react
 import { apiJson } from '../lib/api';
 import { useModalA11y } from '../hooks/useModalA11y';
 
-export default function LoginScreen({ onLogin, onClose, initialMode = 'login', isDarkMode, onToggleDarkMode }) {
-  const [isRegistering, setIsRegistering] = useState(initialMode === 'register');
+// Mode: login | register | forgot (minta tautan reset) | reset (dari tautan email)
+export default function LoginScreen({
+  onLogin, onClose, initialMode = 'login', resetToken = '', isDarkMode, onToggleDarkMode,
+}) {
+  const [mode, setMode] = useState(initialMode);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [feedback, setFeedback] = useState('');
   const [isError, setIsError] = useState(false);
+  const [needsVerification, setNeedsVerification] = useState(false);
   const [loading, setLoading] = useState(false);
   const dialogRef = useModalA11y(true, onClose);
+  const isRegistering = mode === 'register';
+
+  const switchMode = (next) => {
+    setMode(next);
+    setFeedback('');
+    setIsError(false);
+    setNeedsVerification(false);
+    setPassword('');
+    setConfirmPassword('');
+  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (loading) return;
     setFeedback('');
     setIsError(false);
+    setNeedsVerification(false);
+
+    if (mode === 'reset' && password !== confirmPassword) {
+      setIsError(true);
+      setFeedback('Konfirmasi password baru tidak sama.');
+      return;
+    }
     setLoading(true);
-
-    const endpoint = isRegistering ? '/api/register' : '/api/login';
-    const payload = isRegistering ? { nama: name, email, password } : { email, password };
-
     try {
-      const data = await apiJson(endpoint, { method: 'POST', json: payload });
-      if (isRegistering) {
-        setFeedback('Registrasi berhasil. Silakan login.');
-        setIsRegistering(false);
+      if (mode === 'register') {
+        const data = await apiJson('/api/register', {
+          method: 'POST',
+          json: { nama: name, email, password },
+        });
+        setFeedback(data.message || 'Registrasi berhasil. Periksa email Anda untuk verifikasi.');
+        setMode('login');
         setPassword('');
+      } else if (mode === 'forgot') {
+        const data = await apiJson('/api/forgot-password', {
+          method: 'POST',
+          json: { email },
+        });
+        setFeedback(data.message);
+      } else if (mode === 'reset') {
+        const data = await apiJson('/api/reset-password', {
+          method: 'POST',
+          json: { token: resetToken, newPassword: password },
+        });
+        setFeedback(data.message);
+        setMode('login');
+        setPassword('');
+        setConfirmPassword('');
       } else {
+        const data = await apiJson('/api/login', {
+          method: 'POST',
+          json: { email, password },
+        });
         onLogin(data.user);
       }
     } catch (error) {
       setIsError(true);
       setFeedback(error.message || 'Permintaan gagal.');
+      if (error.code === 'EMAIL_NOT_VERIFIED') setNeedsVerification(true);
     } finally {
       setLoading(false);
     }
   };
+
+  const resendVerification = async () => {
+    if (loading) return;
+    setLoading(true);
+    try {
+      const data = await apiJson('/api/resend-verification', {
+        method: 'POST',
+        json: { email },
+      });
+      setIsError(false);
+      setNeedsVerification(false);
+      setFeedback(data.message);
+    } catch (error) {
+      setIsError(true);
+      setFeedback(error.message || 'Gagal mengirim ulang email verifikasi.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const titles = {
+    login: ['Selamat datang', 'Masuk ke Rent-Go', 'Masuk untuk melanjutkan ke layanan rental kendaraan.'],
+    register: ['Mulai perjalananmu', 'Buat akun Rent-Go', 'Daftar lalu verifikasi email Anda untuk mulai menggunakan layanan rental kendaraan.'],
+    forgot: ['Lupa password', 'Reset password', 'Masukkan email akun Anda; tautan reset password akan dikirim ke email tersebut.'],
+    reset: ['Reset password', 'Buat password baru', 'Masukkan password baru untuk akun Anda.'],
+  };
+  const [eyebrow, title, subtitle] = titles[mode] ?? titles.login;
+  const submitLabel = {
+    login: 'Masuk', register: 'Daftar', forgot: 'Kirim tautan reset', reset: 'Simpan password baru',
+  }[mode];
 
   return (
     <div
@@ -87,15 +158,13 @@ export default function LoginScreen({ onLogin, onClose, initialMode = 'login', i
         <section className="p-7 sm:p-12 lg:p-14 flex flex-col justify-center">
           <div className="w-12 h-1 bg-[#d5f36a] rounded-full mb-8" />
           <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-emerald-800 mb-3">
-            {isRegistering ? 'Mulai perjalananmu' : 'Selamat datang'}
+            {eyebrow}
           </p>
           <h2 id="auth-title" className="text-3xl font-extrabold text-slate-900 mb-2">
-            {isRegistering ? 'Buat akun Rent-Go' : 'Masuk ke Rent-Go'}
+            {title}
           </h2>
           <p className="text-sm text-slate-500 mb-8">
-            {isRegistering
-              ? 'Daftar untuk mulai menggunakan layanan rental kendaraan.'
-              : 'Masuk untuk melanjutkan ke layanan rental kendaraan.'}
+{subtitle}
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-5">
@@ -113,54 +182,98 @@ export default function LoginScreen({ onLogin, onClose, initialMode = 'login', i
                 />
               </label>
             )}
+            {mode !== 'reset' && (
             <label className="block">
               <span className="block text-xs font-bold text-slate-700 mb-2">Email</span>
               <span className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 h-12 focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-700/10">
                 <Mail className="w-4 h-4 text-slate-400" aria-hidden="true" />
                 <input
-                  type={isRegistering ? 'email' : 'text'}
+                  type={mode === 'login' ? 'text' : 'email'}
                   required
                   autoComplete="email"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
-                  placeholder={isRegistering ? 'nama@email.com' : 'nama@email.com atau admin'}
+                  placeholder={mode === 'login' ? 'nama@email.com atau admin' : 'nama@email.com'}
                   className="w-full text-sm outline-none placeholder:text-slate-400"
                 />
               </span>
             </label>
+            )}
+            {mode !== 'forgot' && (
             <label className="block">
-              <span className="block text-xs font-bold text-slate-700 mb-2">Kata sandi</span>
+              <span className="block text-xs font-bold text-slate-700 mb-2">{mode === 'reset' ? 'Password baru' : 'Kata sandi'}</span>
               <span className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 h-12 focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-700/10">
                 <KeyRound className="w-4 h-4 text-slate-400" aria-hidden="true" />
                 <input
                   type="password"
                   required
-                  autoComplete={isRegistering ? 'new-password' : 'current-password'}
-                  minLength={isRegistering ? 8 : undefined}
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  minLength={mode === 'login' ? undefined : 8}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  placeholder={isRegistering ? 'Buat kata sandi' : 'Masukkan kata sandi'}
+                  placeholder={mode === 'login' ? 'Masukkan kata sandi' : 'Buat kata sandi (min. 8 karakter)'}
                   className="w-full text-sm outline-none placeholder:text-slate-400"
                 />
               </span>
             </label>
+            )}
+            {mode === 'reset' && (
+              <label className="block">
+                <span className="block text-xs font-bold text-slate-700 mb-2">Ulangi password baru</span>
+                <span className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 h-12 focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-700/10">
+                  <KeyRound className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                  <input
+                    type="password"
+                    required
+                    autoComplete="new-password"
+                    minLength={8}
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    placeholder="Ulangi password baru"
+                    className="w-full text-sm outline-none placeholder:text-slate-400"
+                  />
+                </span>
+              </label>
+            )}
             <button type="submit" disabled={loading} className="w-full h-12 rounded-xl bg-[#173c35] hover:bg-[#20564b] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-70 disabled:cursor-not-allowed">
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-              {loading ? 'Memproses…' : isRegistering ? 'Daftar' : 'Masuk'} {!loading && <ArrowRight className="w-4 h-4" />}
+              {loading ? 'Memproses…' : submitLabel} {!loading && <ArrowRight className="w-4 h-4" />}
             </button>
             {feedback && (
             <p className={`mt-4 text-center text-sm ${isError ? 'text-red-600 font-semibold' : 'text-emerald-700'}`} role={isError ? 'alert' : 'status'}>
             {feedback}
             </p>)}
+            {needsVerification && (
+              <button
+                type="button"
+                onClick={resendVerification}
+                disabled={loading}
+                className="w-full text-sm font-bold text-emerald-800 hover:text-emerald-950 disabled:opacity-60"
+              >
+                Kirim ulang email verifikasi
+              </button>
+            )}
           </form>
+          {mode === 'login' && (
+            <p className="text-sm text-slate-600 mt-4 text-center">
+              Lupa password?{' '}
+              <button
+                type="button"
+                onClick={() => switchMode('forgot')}
+                className="font-bold text-emerald-800 hover:text-emerald-950"
+              >
+                Reset lewat email
+              </button>
+            </p>
+          )}
           <p className="text-sm text-slate-600 mt-6 text-center">
-            {isRegistering ? 'Sudah punya akun?' : 'Belum punya akun?'}{' '}
+            {mode === 'login' ? 'Belum punya akun?' : 'Sudah punya akun?'}{' '}
             <button
               type="button"
-              onClick={() => setIsRegistering(!isRegistering)}
+              onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
               className="font-bold text-emerald-800 hover:text-emerald-950"
             >
-              {isRegistering ? 'Masuk' : 'Daftar'}
+              {mode === 'login' ? 'Daftar' : 'Masuk'}
             </button>
           </p>
         </section>

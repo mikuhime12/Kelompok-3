@@ -9,23 +9,12 @@ import locationsRouter from "./routes/locations.js";
 import vehiclesRouter from "./routes/vehicles.js";
 import bookingsRouter from "./routes/bookings.js";
 import { apiNotFound, errorHandler } from "./lib/http.js";
+import { runtimeConfig } from "./lib/config.js";
 
 const app = express();
-const isProduction = process.env.NODE_ENV === "production";
-const sessionSecret = process.env.SESSION_SECRET;
-if (isProduction && !sessionSecret) {
-  throw new Error("SESSION_SECRET wajib diatur pada environment production.");
-}
-
-if (isProduction && sessionSecret.length < 32) {
-  throw new Error("SESSION_SECRET minimal 32 karakter pada environment production.");
-}
-if (
-  (process.env.SESSION_SAME_SITE || "lax") === "none" &&
-  !(process.env.SESSION_COOKIE_SECURE === "true" || isProduction)
-) {
-  throw new Error("SESSION_SAME_SITE=none mewajibkan SESSION_COOKIE_SECURE=true (dan HTTPS).");
-}
+// Konfigurasi production (secret ketat, cookie secure, trust proxy) tidak
+// mati diam-diam bila NODE_ENV lupa diatur: lihat lib/config.js.
+const config = runtimeConfig();
 
 const allowedOrigins = (process.env.FRONTEND_ORIGIN || "http://localhost:5173")
   .split(",")
@@ -55,11 +44,11 @@ app.use((req, res, next) => {
 
 app.use(express.json({ limit: "100kb" }));
 
-if (isProduction) app.set("trust proxy", 1);
+if (config.trustProxy !== false) app.set("trust proxy", config.trustProxy);
 const PgSessionStore = connectPgSimple(session);
 app.use(session({
   name: "rentgo.sid",
-  secret: sessionSecret || "rent-go-development-only-change-this-secret",
+  secret: config.sessionSecret,
   store: new PgSessionStore({
     pool,
     tableName: "user_sessions",
@@ -69,11 +58,11 @@ app.use(session({
   resave: false,
   saveUninitialized: false,
   rolling: true,
-  proxy: isProduction,
+  proxy: config.trustProxy !== false,
   cookie: {
     httpOnly: true,
-    secure: process.env.SESSION_COOKIE_SECURE === "true" || isProduction,
-    sameSite: process.env.SESSION_SAME_SITE || "lax",
+    secure: config.cookieSecure,
+    sameSite: config.sameSite,
     path: "/",
     maxAge: 8 * 60 * 60 * 1000,
   },

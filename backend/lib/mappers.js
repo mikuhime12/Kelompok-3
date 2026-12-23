@@ -51,9 +51,11 @@ export function locationToApi(row) {
 
 /**
  * Baris booking yang sudah di-join dengan vehicles (vehicle_slug, vehicle_name).
- * accessToken hanya disertakan saat booking dibuat.
+ * accessToken (kode akses asli) hanya disertakan sekali saat booking
+ * dibuat; database hanya menyimpan hash-nya, jadi replay idempotency
+ * tidak bisa mengembalikannya lagi.
  */
-export function bookingToApi(row, { includeToken = false } = {}) {
+export function bookingToApi(row, { accessToken = null } = {}) {
   const booking = {
     id: row.id,
     status: row.status,
@@ -74,6 +76,6 @@ export function bookingToApi(row, { includeToken = false } = {}) {
     createdAt: toWib(row.created_at),
   };
   if (row.cancel_reason) booking.cancelReason = row.cancel_reason;
-  if (includeToken) booking.accessToken = row.access_token;
+  if (accessToken) booking.accessToken = accessToken;
   return booking;
 }

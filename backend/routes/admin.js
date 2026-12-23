@@ -15,6 +15,21 @@ const toInt = (value, fallback, max) => {
 };
 
 // Akses per endpoint diatur izin (Role & Izin), bukan lagi khusus role admin.
+// Pengecualian: mengubah role/status pengguna dan matriks izin adalah
+// tindakan setara admin penuh, jadi selain izin juga wajib role admin
+// sungguhan — client yang kebetulan diberi izin users.manage/roles.manage
+// tidak bisa mengangkat dirinya sendiri.
+function requireAdminRole(req, res, next) {
+  if (req.user.role !== "admin") {
+    return res.status(403).json({
+      error: {
+        code: "FORBIDDEN",
+        message: "Tindakan ini hanya untuk akun ber-role admin.",
+      },
+    });
+  }
+  return next();
+}
 
 // GET /api/admin/dashboard
 router.get("/dashboard", ...requirePermission("dashboard.view"), async (_req, res) => {
@@ -169,7 +184,7 @@ router.get("/users", ...requirePermission("users.view"), async (req, res) => {
   );
   const offset = (page - 1) * limit;
   const list = await pool.query(
-    `SELECT a.id, a.nama, a.email, a.role, a.phone, a.account_status, a.created_at, a.updated_at,
+    `SELECT a.id, a.nama, a.email, a.role, a.phone, a.account_status, a.email_verified_at, a.created_at, a.updated_at,
             COUNT(b.id)::int AS booking_count,
             COALESCE(SUM(b.total) FILTER (WHERE b.payment_status = 'paid'), 0)::int AS total_paid
        FROM "daftar_akun" a
@@ -192,7 +207,7 @@ router.get("/users/:id", ...requirePermission("users.view"), async (req, res) =>
   if (!Number.isSafeInteger(id) || id < 1) throw notFound("USER_NOT_FOUND", "Pengguna tidak ditemukan.");
   const [user, bookings] = await Promise.all([
     pool.query(
-      `SELECT a.id, a.nama, a.email, a.role, a.phone, a.account_status, a.created_at, a.updated_at,
+      `SELECT a.id, a.nama, a.email, a.role, a.phone, a.account_status, a.email_verified_at, a.created_at, a.updated_at,
               COUNT(b.id)::int AS booking_count,
               COALESCE(SUM(b.total) FILTER (WHERE b.payment_status = 'paid'), 0)::int AS total_paid
          FROM "daftar_akun" a
@@ -219,7 +234,7 @@ router.get("/users/:id", ...requirePermission("users.view"), async (req, res) =>
 });
 
 // PATCH /api/admin/users/:id/role
-router.patch("/users/:id/role", ...requirePermission("users.manage"), async (req, res) => {
+router.patch("/users/:id/role", ...requirePermission("users.manage"), requireAdminRole, async (req, res) => {
   const id = Number(req.params.id);
   const { role } = req.body ?? {};
   if (!Number.isSafeInteger(id) || id < 1 || !ROLES.includes(role)) {
@@ -232,7 +247,7 @@ router.patch("/users/:id/role", ...requirePermission("users.manage"), async (req
   try {
     await client.query("BEGIN");
     const target = await client.query(
-      `SELECT id, role FROM "daftar_akun" WHERE id = $1 FOR UPDATE`,
+      `SELECT id, role, account_status FROM "daftar_akun" WHERE id = $1 FOR UPDATE`,
       [id]
     );
     if (!target.rows[0]) {
@@ -240,9 +255,14 @@ router.patch("/users/:id/role", ...requirePermission("users.manage"), async (req
       return res.status(404).json({ error: { code: "USER_NOT_FOUND", message: "Pengguna tidak ditemukan." } });
     }
 
-    if (target.rows[0].role === "admin" && role !== "admin") {
+    if (
+      target.rows[0].role === "admin" &&
+      target.rows[0].account_status === "active" &&
+      role !== "admin"
+    ) {
       const admins = await client.query(
-        `SELECT id FROM "daftar_akun" WHERE role = 'admin' ORDER BY id FOR UPDATE`
+        `SELECT id FROM "daftar_akun"
+          WHERE role = 'admin' AND account_status = 'active' ORDER BY id FOR UPDATE`
       );
       if (admins.rowCount <= 1) {
         await client.query("ROLLBACK");
@@ -270,7 +290,7 @@ router.patch("/users/:id/role", ...requirePermission("users.manage"), async (req
 
 // PATCH /api/admin/users/:id/status — aktifkan / nonaktifkan (suspend) akun.
 // Akun suspended tidak bisa login dan sesinya langsung tidak berlaku.
-router.patch("/users/:id/status", ...requirePermission("users.manage"), async (req, res) => {
+router.patch("/users/:id/status", ...requirePermission("users.manage"), requireAdminRole, async (req, res) => {
   const id = Number(req.params.id);
   const status = str(req.body?.status);
   if (!Number.isSafeInteger(id) || id < 1 || !["active", "suspended"].includes(status)) {
@@ -283,14 +303,53 @@ router.patch("/users/:id/status", ...requirePermission("users.manage"), async (r
       error: { code: "CANNOT_SUSPEND_SELF", message: "Anda tidak dapat menonaktifkan akun sendiri." },
     });
   }
-  const { rows } = await pool.query(
-    `UPDATE "daftar_akun" SET account_status = $2, updated_at = now()
-      WHERE id = $1
-      RETURNING id, nama, email, role, phone, account_status, created_at`,
-    [id, status]
-  );
-  if (!rows[0]) throw notFound("USER_NOT_FOUND", "Pengguna tidak ditemukan.");
-  sendData(res, rows[0]);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const target = await client.query(
+      `SELECT id, role, account_status FROM "daftar_akun" WHERE id = $1 FOR UPDATE`,
+      [id]
+    );
+    if (!target.rows[0]) {
+      await client.query("ROLLBACK");
+      throw notFound("USER_NOT_FOUND", "Pengguna tidak ditemukan.");
+    }
+    // Admin aktif terakhir tidak boleh dinonaktifkan (anti terkunci total),
+    // sama seperti perlindungan demote role di atas.
+    if (
+      status === "suspended" &&
+      target.rows[0].role === "admin" &&
+      target.rows[0].account_status === "active"
+    ) {
+      const admins = await client.query(
+        `SELECT id FROM "daftar_akun"
+          WHERE role = 'admin' AND account_status = 'active' ORDER BY id FOR UPDATE`
+      );
+      if (admins.rowCount <= 1) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({
+          error: {
+            code: "LAST_ADMIN",
+            message: "Admin aktif terakhir tidak dapat dinonaktifkan.",
+          },
+        });
+      }
+    }
+    const { rows } = await client.query(
+      `UPDATE "daftar_akun" SET account_status = $2, updated_at = now()
+        WHERE id = $1
+        RETURNING id, nama, email, role, phone, account_status, created_at`,
+      [id, status]
+    );
+    await client.query("COMMIT");
+    return sendData(res, rows[0]);
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
 });
 
 // ---------- Role & Izin ----------
@@ -306,7 +365,7 @@ router.get("/roles", ...requirePermission("roles.manage"), async (_req, res) => 
 // PUT /api/admin/roles — simpan matriks izin.
 // Body: { roles: { client: ["dashboard.view", ...] } }
 // Role admin selalu semua izin dan tidak dapat diubah (anti terkunci).
-router.put("/roles", ...requirePermission("roles.manage"), async (req, res) => {
+router.put("/roles", ...requirePermission("roles.manage"), requireAdminRole, async (req, res) => {
   const input = req.body?.roles;
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw validationError([{ field: "roles", message: "roles wajib berupa objek { role: [izin...] }." }]);

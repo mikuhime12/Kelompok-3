@@ -66,3 +66,21 @@ export const lookupLimiter = createRateLimiter({
   max: 60,
   message: "Terlalu banyak pengecekan pesanan. Coba lagi nanti.",
 });
+
+// 5 permintaan email (kirim ulang verifikasi / reset password) / jam per IP,
+// dihitung terpisah per email tujuan agar satu alamat tidak bisa dibanjiri.
+const emailKey = (req) =>
+  `${req.ip}:${String(req.body?.email || "").trim().toLowerCase()}`;
+export const emailActionLimiter = createRateLimiter({
+  windowMs: 60 * 60_000,
+  max: 5,
+  message: "Terlalu banyak permintaan email. Coba lagi nanti.",
+  keyFn: emailKey,
+});
+
+// 20 percobaan memakai token verifikasi/reset / 15 menit per IP.
+export const tokenLimiter = createRateLimiter({
+  windowMs: 15 * 60_000,
+  max: 20,
+  message: "Terlalu banyak percobaan. Coba lagi nanti.",
+});

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft, CarFront, Home, LayoutDashboard, Loader2, LogOut, Moon, ReceiptText,
-  ShieldCheck, Sun, Users,
+  KeyRound, ShieldCheck, Sun, Users,
 } from 'lucide-react';
 import { useApi } from '../hooks/useApi';
 import DashboardSection from '../components/admin/DashboardSection';
@@ -41,7 +41,7 @@ const sectionFromHash = () => {
 };
 
 export default function AdminPage({
-  user, authLoading, locations, onLogout, onBackHome, onOpenAuth, isDarkMode, onToggleDarkMode,
+  user, authLoading, locations, onLogout, onBackHome, onOpenAuth, onOpenChangePassword, isDarkMode, onToggleDarkMode,
 }) {
   const [section, setSection] = useState(sectionFromHash);
   const permissionApi = useApi(user ? '/api/admin/me/permissions' : null);
@@ -185,8 +185,21 @@ export default function AdminPage({
             </span>
             <Badge cls={roleMeta(user.role).cls}>{roleMeta(user.role).label}</Badge>
           </div>
-          <button type="button" onClick={onLogout}
+          <button type="button" onClick={onOpenChangePassword}
             className={`mt-4 w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+              isDarkMode
+                ? 'border-white/15 text-slate-200 hover:bg-white/5'
+                : 'border-emerald-200 text-slate-700 hover:bg-emerald-50 hover:text-[#173c35]'
+            }`}>
+            <KeyRound className="w-3.5 h-3.5" /> Ganti Password
+            {user.mustChangePassword && (
+              <span className="ml-1 rounded-full bg-amber-400 text-amber-950 px-1.5 py-0.5 text-[9px] font-black">
+                WAJIB
+              </span>
+            )}
+          </button>
+          <button type="button" onClick={onLogout}
+            className={`mt-2 w-full inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
               isDarkMode
                 ? 'border-white/15 text-slate-200 hover:bg-white/5'
                 : 'border-emerald-200 text-slate-700 hover:bg-emerald-50 hover:text-[#173c35]'

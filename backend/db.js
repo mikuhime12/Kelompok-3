@@ -1,6 +1,8 @@
 import pg from "pg";
 import dotenv from "dotenv";
 import { fileURLToPath } from "node:url";
+import { runtimeConfig } from "./lib/config.js";
+import { resolveDbSsl } from "./lib/dbSsl.js";
 
 dotenv.config({
   path: fileURLToPath(new URL("./.env", import.meta.url)),
@@ -10,8 +12,9 @@ const { Pool } = pg;
 
 // Prioritas: DATABASE_URL (Supabase / hosting) -> variabel DB_* (PostgreSQL lokal).
 const rawConnectionString = process.env.DATABASE_URL;
-// Parameter ?sslmode=... di URL (dibutuhkan node-pg-migrate) dibuang di sini agar tidak menimpa
-// pengaturan SSL di bawah (pg memberi prioritas pada URL, dan "require" memverifikasi sertifikat ketat).
+// Parameter ?sslmode=... di URL (dibutuhkan node-pg-migrate) dibuang dari
+// string koneksi agar tidak menimpa opsi SSL eksplisit di bawah; nilainya
+// tetap dibaca resolveDbSsl untuk menentukan kebijakan verifikasi.
 const connectionString = rawConnectionString
   ? rawConnectionString.replace(/([?&])sslmode=[^&]*&?/, "$1").replace(/[?&]$/, "")
   : rawConnectionString;
@@ -22,13 +25,10 @@ if (!connectionString && !process.env.DB_PASSWORD) {
   );
 }
 
-// Supabase mewajibkan SSL. Lokal (localhost) tidak memakai SSL.
-const isLocalUrl = connectionString
-  ? /@(localhost|127\.0\.0\.1)(:|\/)/.test(connectionString)
-  : true;
-const useSsl = process.env.DB_SSL
-  ? process.env.DB_SSL === "true"
-  : Boolean(connectionString) && !isLocalUrl;
+const { ssl, warnings } = resolveDbSsl(process.env, rawConnectionString, {
+  isProduction: runtimeConfig().isProduction,
+});
+for (const warning of warnings) console.warn(`[db] ${warning}`);
 
 const pool = new Pool({
   ...(connectionString
@@ -40,7 +40,7 @@ const pool = new Pool({
         password: process.env.DB_PASSWORD,
         database: process.env.DB_NAME || "Rent_Go",
       }),
-  ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+  ...(ssl ? { ssl } : {}),
   max: Number(process.env.DB_POOL_MAX || 10),
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 10_000,
