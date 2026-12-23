@@ -1,5 +1,5 @@
 {
-  "name": "ren-go",
+  "name": "rent-go-frontend",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -9,7 +9,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "server": "npm --prefix ../backend start",
-    "server:dev": "npm --prefix ../backend run dev"
+    "server:dev": "npm --prefix ../backend run dev",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

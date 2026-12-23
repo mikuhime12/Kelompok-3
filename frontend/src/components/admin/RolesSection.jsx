@@ -79,7 +79,7 @@ export default function RolesSection({ onSaved }) {
 
           <div className={`${cardCls} overflow-hidden`}>
             <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-purple-600" />
+              <ShieldCheck className="w-5 h-5 text-emerald-600" />
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900">Matriks Izin</h3>
                 <p className="text-xs text-slate-500">
@@ -90,7 +90,7 @@ export default function RolesSection({ onSaved }) {
             <div className="overflow-x-auto">
               <table className="w-full text-sm min-w-[640px]">
                 <thead>
-                  <tr className="text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                  <tr className="text-left text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100">
                     <th className="px-5 sm:px-6 py-3">Bagian / Izin</th>
                     {ROLE_ORDER.map((role) => (
                       <th key={role} className="px-3 py-3 text-center w-28">{roleMeta(role).label}</th>
@@ -100,16 +100,16 @@ export default function RolesSection({ onSaved }) {
                 <tbody>
                   {groups.map(([group, permissions]) => (
                     <Fragment key={group}>
-                      <tr className="bg-[#faf9fe]">
-                        <td colSpan={4} className="px-5 sm:px-6 py-2 text-[10px] font-extrabold uppercase tracking-wider text-purple-700">
+                      <tr className="bg-[#f4f5ef]">
+                        <td colSpan={4} className="px-5 sm:px-6 py-2 text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
                           {group}
                         </td>
                       </tr>
                       {permissions.map((permission) => (
-                        <tr key={permission.key} className="border-b border-slate-50 hover:bg-[#faf9fe]">
+                        <tr key={permission.key} className="border-b border-slate-50 hover:bg-[#f4f5ef]">
                           <td className="px-5 sm:px-6 py-3">
                             <span className="font-semibold text-slate-700">{permission.label}</span>
-                            <span className="block text-[11px] text-slate-400">{permission.key}</span>
+                            <span className="block text-[11px] text-slate-500">{permission.key}</span>
                           </td>
                           {ROLE_ORDER.map((role) => (
                             <td key={role} className="px-3 py-3 text-center">
@@ -119,7 +119,7 @@ export default function RolesSection({ onSaved }) {
                                 disabled={role === 'admin'}
                                 onChange={() => toggle(role, permission.key)}
                                 aria-label={`${permission.label} untuk ${roleMeta(role).label}`}
-                                className="w-4 h-4 accent-purple-600 disabled:opacity-60"
+                                className="w-4 h-4 accent-emerald-600 disabled:opacity-60"
                               />
                             </td>
                           ))}

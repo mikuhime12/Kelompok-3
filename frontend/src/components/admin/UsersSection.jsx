@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { Ban, Eye, Loader2, Search, UserCheck, X } from 'lucide-react';
 import { apiJson } from '../../lib/api';
 import { useApi, useDebounced } from '../../hooks/useApi';
+import { useModalA11y } from '../../hooks/useModalA11y';
 import { statusMeta } from '../../lib/bookingStatus';
 import { formatDateTime, formatRupiah } from '../../lib/datetime';
 import { accountStatusMeta, cardCls, ghostBtnCls, initials, inputCls, paymentLabel, paymentMeta, roleMeta } from './shared';
 import { Badge, Pager, State } from './ui';
 
 function UserDetail({ userId, canManage, currentUserId, onClose, onChanged }) {
+  const dialogRef = useModalA11y(true, onClose);
   const { data, loading, error, reload } = useApi(`/api/admin/users/${userId}`);
   const [busy, setBusy] = useState('');
   const [actionError, setActionError] = useState(null);
@@ -29,12 +31,12 @@ function UserDetail({ userId, canManage, currentUserId, onClose, onChanged }) {
   return (
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-sm sm:p-4"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <section role="dialog" aria-modal="true" aria-label="Detail pengguna"
-        className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-white sm:rounded-3xl rounded-t-3xl border border-purple-100 shadow-2xl p-6">
+      <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Detail pengguna"
+        className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-white sm:rounded-3xl rounded-t-3xl border border-emerald-100 shadow-2xl p-6">
         <div className="flex items-start justify-between gap-3 mb-4">
           <h3 className="text-base font-extrabold text-slate-900">Detail Pengguna</h3>
           <button type="button" onClick={onClose} aria-label="Tutup detail"
-            className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100">
+            className="w-9 h-9 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -64,8 +66,8 @@ function UserDetail({ userId, canManage, currentUserId, onClose, onChanged }) {
                   ['Total transaksi', data.booking_count],
                   ['Total dibayar', formatRupiah(data.total_paid)],
                 ].map(([label, value]) => (
-                  <div key={label} className="rounded-2xl bg-[#faf9fe] border border-purple-100 p-3">
-                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</dt>
+                  <div key={label} className="rounded-2xl bg-[#f4f5ef] border border-emerald-100 p-3">
+                    <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</dt>
                     <dd className="mt-1 font-bold text-slate-800">{value}</dd>
                   </div>
                 ))}
@@ -74,7 +76,7 @@ function UserDetail({ userId, canManage, currentUserId, onClose, onChanged }) {
               {canManage && (
                 <div className="space-y-3">
                   <div>
-                    <label htmlFor="detail-role" className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                    <label htmlFor="detail-role" className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
                       Pengelolaan akses (role)
                     </label>
                     <select id="detail-role" value={data.role} disabled={data.id === currentUserId || busy === 'role'}
@@ -83,7 +85,7 @@ function UserDetail({ userId, canManage, currentUserId, onClose, onChanged }) {
                       <option value="admin">Admin — akses penuh</option>
                     </select>
                     {data.id === currentUserId && (
-                      <p className="text-[11px] text-slate-400 mt-1">Role akun sendiri tidak dapat diubah.</p>
+                      <p className="text-[11px] text-slate-500 mt-1">Role akun sendiri tidak dapat diubah.</p>
                     )}
                   </div>
                   <button
@@ -147,7 +149,7 @@ export default function UsersSection({ permissions, currentUserId }) {
     <div className="space-y-4">
       <div className={`${cardCls} p-4 flex flex-col md:flex-row gap-3`}>
         <label className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input value={query} onChange={resetPage(setQuery)} placeholder="Cari nama, email, atau no. HP…"
             className={`${inputCls} pl-9`} aria-label="Cari pengguna" />
         </label>
@@ -168,7 +170,7 @@ export default function UsersSection({ permissions, currentUserId }) {
           <div className="overflow-x-auto">
             <table className="w-full text-sm min-w-[720px]">
               <thead>
-                <tr className="text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                <tr className="text-left text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100">
                   <th className="px-5 py-3">Pengguna</th>
                   <th className="px-3 py-3">Role</th>
                   <th className="px-3 py-3">Status Akun</th>
@@ -179,10 +181,10 @@ export default function UsersSection({ permissions, currentUserId }) {
               </thead>
               <tbody>
                 {(data ?? []).map((u) => (
-                  <tr key={u.id} className="border-b border-slate-50 hover:bg-[#faf9fe]">
+                  <tr key={u.id} className="border-b border-slate-50 hover:bg-[#f4f5ef]">
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="w-9 h-9 rounded-full bg-purple-50 text-purple-700 text-xs font-extrabold flex items-center justify-center flex-shrink-0">
+                        <span className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-700 text-xs font-extrabold flex items-center justify-center flex-shrink-0">
                           {initials(u.nama)}
                         </span>
                         <span className="min-w-0">

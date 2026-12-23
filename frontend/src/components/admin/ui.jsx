@@ -5,7 +5,7 @@ export function State({ loading, error, reload, children }) {
   if (loading) {
     return (
       <p className="py-16 text-center text-sm text-slate-500 flex items-center justify-center gap-2">
-        <Loader2 className="w-5 h-5 animate-spin text-purple-600" /> Memuat data…
+        <Loader2 className="w-5 h-5 animate-spin text-emerald-600" /> Memuat data…
       </p>
     );
   }

@@ -12,18 +12,18 @@ export default function FleetSection({
   onRetry,
   dateFiltered = false
 }) {
-  const [showAllVehicles, setShowAllVehicles] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(6);
   const formatPrice = (price) => {
     return 'Rp ' + price.toLocaleString('id-ID');
   };
-  const visibleVehicles = showAllVehicles ? vehicles : vehicles.slice(0, 6);
+  const visibleVehicles = vehicles.slice(0, visibleCount);
 
   const getBadgeStyle = (badgeColor) => {
     switch (badgeColor) {
       case 'emerald':
         return 'bg-emerald-50 text-emerald-700 border-emerald-200';
       case 'purple':
-        return 'bg-purple-50 text-purple-700 border-purple-200';
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
       case 'amber':
         return 'bg-amber-50 text-amber-800 border-amber-200';
       case 'blue':
@@ -39,7 +39,7 @@ export default function FleetSection({
       {/* Header and Filter Category Tabs */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
         <div>
-          <span className="inline-block bg-purple-100 text-purple-700 text-[10px] font-extrabold uppercase tracking-widest px-3 py-1 rounded-full mb-2">
+          <span className="inline-block bg-emerald-100 text-emerald-700 text-[10px] font-extrabold uppercase tracking-widest px-3 py-1 rounded-full mb-2">
             PILIHAN TERFAVORIT
           </span>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
@@ -56,13 +56,14 @@ export default function FleetSection({
             <button
               key={cat}
               type="button"
+              aria-pressed={activeCategory === cat}
               onClick={() => {
-                setShowAllVehicles(false);
+                setVisibleCount(6);
                 setActiveCategory(cat);
               }}
               className={`whitespace-nowrap px-4 py-2 rounded-full text-xs font-bold transition-all ${
                 activeCategory === cat
-                  ? 'bg-[#0e0c1f] text-white shadow-sm'
+                  ? 'bg-[#12211d] text-white shadow-sm'
                   : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200/80'
               }`}
             >
@@ -96,7 +97,7 @@ export default function FleetSection({
           <button
             type="button"
             onClick={onRetry}
-            className="mt-4 px-4 py-2 bg-purple-600 text-white rounded-xl text-xs font-bold"
+            className="mt-4 px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold"
           >
             Coba Lagi
           </button>
@@ -111,7 +112,7 @@ export default function FleetSection({
           <button
             type="button"
             onClick={() => setActiveCategory('Semua')}
-            className="mt-4 px-4 py-2 bg-purple-600 text-white rounded-xl text-xs font-bold"
+            className="mt-4 px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold"
           >
             Tampilkan Semua Armada
           </button>
@@ -121,7 +122,7 @@ export default function FleetSection({
           {visibleVehicles.map((car) => (
             <div
               key={car.id}
-              className="group bg-white rounded-2xl border border-slate-200/80 hover:border-purple-300 shadow-sm hover:shadow-xl hover:shadow-purple-900/5 transition-all duration-300 flex flex-col justify-between overflow-hidden"
+              className="group bg-white rounded-2xl border border-slate-200/80 hover:border-emerald-300 shadow-sm hover:shadow-xl hover:shadow-emerald-900/5 transition-all duration-300 flex flex-col justify-between overflow-hidden"
             >
               <div>
                 {/* Image Container with Badges */}
@@ -155,7 +156,7 @@ export default function FleetSection({
                 {/* Car Details */}
                 <div className="p-5">
                   <div className="flex items-start justify-between gap-2 mb-1">
-                    <h3 className="text-base font-extrabold text-slate-900 group-hover:text-purple-700 transition">
+                    <h3 className="text-base font-extrabold text-slate-900 group-hover:text-emerald-700 transition">
                       {car.name}
                     </h3>
                   </div>
@@ -167,12 +168,12 @@ export default function FleetSection({
                   {/* Specs Row */}
                   <div className="grid grid-cols-3 gap-2 py-2.5 px-3 bg-slate-50/80 rounded-xl border border-slate-100 text-[11px] text-slate-600 font-semibold mb-4">
                     <div className="flex items-center gap-1.5 truncate">
-                      <Users className="w-3.5 h-3.5 text-purple-600 flex-shrink-0" />
+                      <Users className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
                       <span className="truncate">{car.seats}</span>
                     </div>
 
                     <div className="flex items-center gap-1.5 truncate">
-                      <Gauge className="w-3.5 h-3.5 text-purple-600 flex-shrink-0" />
+                      <Gauge className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
                       <span className="truncate">{car.transmission}</span>
                     </div>
 
@@ -180,7 +181,7 @@ export default function FleetSection({
                       {car.fuel.includes('Listrik') ? (
                         <Zap className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
                       ) : (
-                        <Fuel className="w-3.5 h-3.5 text-purple-600 flex-shrink-0" />
+                        <Fuel className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
                       )}
                       <span className="truncate">{car.fuel}</span>
                     </div>
@@ -192,14 +193,14 @@ export default function FleetSection({
               <div className="p-5 pt-0">
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] font-bold text-slate-400 block -mb-0.5">
+                    <span className="text-[10px] font-bold text-slate-500 block -mb-0.5">
                       Mulai dari
                     </span>
                     <div className="flex items-baseline gap-1">
                       <span className="text-base font-extrabold text-slate-900 tracking-tight">
                         {formatPrice(car.price)}
                       </span>
-                      <span className="text-[11px] font-medium text-slate-400">
+                      <span className="text-[11px] font-medium text-slate-500">
                         {car.priceUnit}
                       </span>
                     </div>
@@ -208,7 +209,7 @@ export default function FleetSection({
                   <button
                     type="button"
                     onClick={() => onSelectVehicle(car)}
-                    className="bg-[#0e0c1f] hover:bg-purple-900 active:scale-95 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition duration-150 shadow-sm"
+                    className="bg-[#12211d] hover:bg-emerald-900 active:scale-95 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition duration-150 shadow-sm"
                   >
                     Sewa Sekarang
                   </button>
@@ -220,14 +221,14 @@ export default function FleetSection({
         </div>
       )}
 
-      {!loading && !error && vehicles.length > 6 && (
+      {!loading && !error && vehicles.length > visibleCount && (
         <div className="mt-8 flex justify-center">
           <button
             type="button"
-            onClick={() => setShowAllVehicles(!showAllVehicles)}
-            className="px-5 py-3 rounded-xl bg-white border border-slate-200 text-sm font-bold text-slate-700 hover:border-purple-300 hover:text-purple-700 transition"
+            onClick={() => setVisibleCount((count) => count + 6)}
+            className="px-5 py-3 rounded-xl bg-white border border-slate-200 text-sm font-bold text-slate-700 hover:border-emerald-300 hover:text-emerald-700 transition"
           >
-            {showAllVehicles ? 'Tampilkan lebih sedikit' : 'Tampilkan lebih banyak'}
+            Tampilkan lebih banyak ({vehicles.length - visibleCount} lagi)
           </button>
         </div>
       )}

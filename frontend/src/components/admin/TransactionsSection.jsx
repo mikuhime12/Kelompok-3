@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Eye, FileSpreadsheet, FileText, Loader2, Search, X } from 'lucide-react';
 import { apiJson } from '../../lib/api';
 import { useApi, useDebounced } from '../../hooks/useApi';
+import { useModalA11y } from '../../hooks/useModalA11y';
 import { ADMIN_TRANSITIONS, paymentTransitions, statusMeta } from '../../lib/bookingStatus';
 import { formatDateTime, formatRupiah } from '../../lib/datetime';
 import { downloadTransactionsExcel, printTransactionsReport } from '../../lib/exportReport';
@@ -31,6 +32,7 @@ function DetailRow({ label, value }) {
 }
 
 function TransactionDetail({ transactionId, canManage, onClose, onChanged }) {
+  const dialogRef = useModalA11y(true, onClose);
   const { data, loading, error, reload } = useApi(`/api/admin/bookings/${transactionId}`);
   const [busy, setBusy] = useState('');
   const [actionError, setActionError] = useState(null);
@@ -67,15 +69,15 @@ function TransactionDetail({ transactionId, canManage, onClose, onChanged }) {
   return (
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-sm sm:p-4"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <section role="dialog" aria-modal="true" aria-label="Detail transaksi"
-        className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-white sm:rounded-3xl rounded-t-3xl border border-purple-100 shadow-2xl p-6">
+      <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Detail transaksi"
+        className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-white sm:rounded-3xl rounded-t-3xl border border-emerald-100 shadow-2xl p-6">
         <div className="flex items-start justify-between gap-3 mb-2">
           <div>
             <h3 className="text-base font-extrabold text-slate-900">Detail Laporan Transaksi</h3>
-            <p className="text-[11px] text-slate-400 break-all">{transactionId}</p>
+            <p className="text-[11px] text-slate-500 break-all">{transactionId}</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Tutup detail"
-            className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 flex-shrink-0">
+            className="w-9 h-9 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 flex-shrink-0">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -99,7 +101,7 @@ function TransactionDetail({ transactionId, canManage, onClose, onChanged }) {
                 <DetailRow label="Diskon" value={`- ${formatRupiah(data.discount)}`} />
                 <div className="flex items-center justify-between py-3 text-sm">
                   <dt className="font-extrabold text-slate-900">Total</dt>
-                  <dd className="font-extrabold text-purple-700">{formatRupiah(data.total)}</dd>
+                  <dd className="font-extrabold text-emerald-700">{formatRupiah(data.total)}</dd>
                 </div>
                 <DetailRow label="Metode pembayaran" value={data.payment_method || '-'} />
                 {data.payment_reference && <DetailRow label="Referensi pembayaran" value={data.payment_reference} />}
@@ -112,7 +114,7 @@ function TransactionDetail({ transactionId, canManage, onClose, onChanged }) {
               </dl>
 
               {canManage && (
-                <div className="rounded-2xl bg-[#faf9fe] border border-purple-100 p-4 space-y-3">
+                <div className="rounded-2xl bg-[#f4f5ef] border border-emerald-100 p-4 space-y-3">
                   {(ADMIN_TRANSITIONS[data.status] ?? []).length > 0 && (
                     <div>
                       <label htmlFor="detail-status" className={labelCls}>Ubah status transaksi</label>
@@ -177,7 +179,7 @@ function TransactionDetail({ transactionId, canManage, onClose, onChanged }) {
                             placeholder="Mis. salah catat, bukti tidak cocok" className={inputCls} />
                         </div>
                       )}
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-[11px] text-slate-500">
                         Jumlah tercatat {formatRupiah(data.total)} (lunas penuh) beserta pelaku admin
                         di riwayat pembayaran. Booking belum lunas tidak bisa ongoing/selesai.
                       </p>
@@ -303,7 +305,7 @@ export default function TransactionsSection({ permissions }) {
       <div className={`${cardCls} p-4 space-y-3`}>
         <div className="flex flex-col lg:flex-row gap-3">
           <label className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input value={query} onChange={resetPage(setQuery)}
               placeholder="Cari pelanggan, no. HP, mobil, atau ID transaksi…"
               className={`${inputCls} pl-9`} aria-label="Cari transaksi" />
@@ -344,7 +346,7 @@ export default function TransactionsSection({ permissions }) {
           </label>
         </div>
         {exportError && <p role="alert" className="text-xs font-semibold text-red-600">{exportError.message}</p>}
-        <p className="text-[11px] text-slate-400">
+        <p className="text-[11px] text-slate-500">
           Ekspor Excel (.xlsx) dan cetak/PDF memakai filter yang sedang aktif dan mengambil seluruh halaman laporan.
         </p>
       </div>
@@ -354,7 +356,7 @@ export default function TransactionsSection({ permissions }) {
           <div className="overflow-x-auto">
             <table className="w-full text-sm min-w-[860px]">
               <thead>
-                <tr className="text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                <tr className="text-left text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100">
                   <th className="px-5 py-3">Transaksi</th>
                   <th className="px-3 py-3">Jadwal Sewa</th>
                   <th className="px-3 py-3 text-right">Total</th>
@@ -365,7 +367,7 @@ export default function TransactionsSection({ permissions }) {
               </thead>
               <tbody>
                 {(data ?? []).map((b) => (
-                  <tr key={b.id} className="border-b border-slate-50 hover:bg-[#faf9fe]">
+                  <tr key={b.id} className="border-b border-slate-50 hover:bg-[#f4f5ef]">
                     <td className="px-5 py-3">
                       <span className="block font-bold text-slate-800">{b.vehicle_name} · {b.location_city}</span>
                       <span className="block text-xs text-slate-500">{b.customer_name} · {b.customer_phone}</span>
@@ -377,7 +379,7 @@ export default function TransactionsSection({ permissions }) {
                     <td className="px-3 py-3"><Badge cls={statusMeta(b.status).cls}>{statusMeta(b.status).label}</Badge></td>
                     <td className="px-3 py-3">
                       <Badge cls={paymentMeta(b.payment_status).cls}>{paymentLabel(b)}</Badge>
-                      {b.payment_method && <span className="block text-[11px] text-slate-400 mt-1">{b.payment_method}</span>}
+                      {b.payment_method && <span className="block text-[11px] text-slate-500 mt-1">{b.payment_method}</span>}
                     </td>
                     <td className="px-5 py-3 text-right">
                       <button type="button" onClick={() => setDetailId(b.id)} className={ghostBtnCls}>

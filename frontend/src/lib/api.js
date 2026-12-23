@@ -1,4 +1,5 @@
 import { resolveApiBaseUrl } from './apiConfig';
+import { isSessionExpiredResponse, notifySessionExpired } from './authEvents';
 
 const { baseUrl: API_BASE_URL, configError: API_CONFIG_ERROR } = resolveApiBaseUrl({
   viteApiUrl: import.meta.env.VITE_API_URL,
@@ -11,14 +12,41 @@ export function apiUrl(path) {
 }
 
 // Send the backend session cookie with every API request from the website.
-export function apiFetch(path, options = {}) {
+const REQUEST_TIMEOUT_MS = 15_000;
+
+export async function apiFetch(path, options = {}) {
   if (API_CONFIG_ERROR) {
-    return Promise.reject(new ApiError(API_CONFIG_ERROR, { code: 'API_CONFIG' }));
+    throw new ApiError(API_CONFIG_ERROR, { code: 'API_CONFIG' });
   }
-  return fetch(apiUrl(path), {
-    ...options,
-    credentials: 'include',
-  });
+  // Timeout request agar UI tidak menggantung selamanya; sinyal pemanggil
+  // (mis. AbortController useApi) tetap dihormati.
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, REQUEST_TIMEOUT_MS);
+  const onCallerAbort = () => controller.abort();
+  if (options.signal) {
+    if (options.signal.aborted) controller.abort();
+    else options.signal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+  try {
+    const response = await fetch(apiUrl(path), {
+      ...options,
+      signal: controller.signal,
+      credentials: 'include',
+    });
+    if (isSessionExpiredResponse(path, response.status)) {
+      notifySessionExpired(path);
+    }
+    return response;
+  } catch (error) {
+    if (timedOut && error?.name === 'AbortError') {
+      throw new ApiError('Server tidak merespons dalam 15 detik. Coba lagi.', { network: true, code: 'TIMEOUT' });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener?.('abort', onCallerAbort);
+  }
 }
 
 export class ApiError extends Error {

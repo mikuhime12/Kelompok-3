@@ -4,7 +4,7 @@ import { whatsappUrl } from '../lib/contact';
 export default function Footer({ onSelectCategory }) {
   const bantuanUrl = whatsappUrl(import.meta.env.VITE_WHATSAPP_NUMBER);
   return (
-    <footer className="bg-white border-t border-purple-100/70 pt-16 pb-12">
+    <footer className="bg-white border-t border-emerald-100/70 pt-16 pb-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
         {/* Main Footer Links */}
@@ -49,17 +49,17 @@ export default function Footer({ onSelectCategory }) {
             </h4>
             <ul className="space-y-2.5 text-xs text-slate-500">
               <li>
-                <a href="#armada" className="hover:text-purple-600 transition">
+                <a href="#armada" className="hover:text-emerald-600 transition">
                   Sewa Lepas Kunci
                 </a>
               </li>
               <li>
-                <a href="#armada" className="hover:text-purple-600 transition">
+                <a href="#armada" className="hover:text-emerald-600 transition">
                   Sewa Dengan Supir
                 </a>
               </li>
               <li>
-                <a href="#lokasi-hub" className="hover:text-purple-600 transition">
+                <a href="#lokasi-hub" className="hover:text-emerald-600 transition">
                   Pilihan Mobil
                 </a>
               </li>
@@ -67,13 +67,13 @@ export default function Footer({ onSelectCategory }) {
                 <a
                   href="#armada"
                   onClick={() => onSelectCategory && onSelectCategory('Sewa Motor')}
-                  className="hover:text-purple-600 transition"
+                  className="hover:text-emerald-600 transition"
                 >
                   Rental Motor Harian
                 </a>
               </li>
               <li>
-                <a href="#armada" className="hover:text-purple-600 transition">
+                <a href="#armada" className="hover:text-emerald-600 transition">
                   Durasi Sewa Fleksibel
                 </a>
               </li>
@@ -87,27 +87,27 @@ export default function Footer({ onSelectCategory }) {
             </h4>
             <ul className="space-y-2.5 text-xs text-slate-500">
               <li>
-                <a href="#lokasi-hub" className="hover:text-purple-600 transition">
+                <a href="#lokasi-hub" className="hover:text-emerald-600 transition">
                   Jakarta
                 </a>
               </li>
               <li>
-                <a href="#lokasi-hub" className="hover:text-purple-600 transition">
+                <a href="#lokasi-hub" className="hover:text-emerald-600 transition">
                   Bali
                 </a>
               </li>
               <li>
-                <a href="#lokasi-hub" className="hover:text-purple-600 transition">
+                <a href="#lokasi-hub" className="hover:text-emerald-600 transition">
                   Surabaya
                 </a>
               </li>
               <li>
-                <a href="#lokasi-hub" className="hover:text-purple-600 transition">
+                <a href="#lokasi-hub" className="hover:text-emerald-600 transition">
                   Yogyakarta
                 </a>
               </li>
               <li>
-                <a href="#lokasi-hub" className="hover:text-purple-600 transition">
+                <a href="#lokasi-hub" className="hover:text-emerald-600 transition">
                   Bandung
                 </a>
               </li>
@@ -121,18 +121,18 @@ export default function Footer({ onSelectCategory }) {
             </h4>
             <ul className="space-y-2.5 text-xs text-slate-500">
               <li>
-                <a href="#armada" className="hover:text-purple-600 transition">
+                <a href="#armada" className="hover:text-emerald-600 transition">
                   Lihat Armada
                 </a>
               </li>
               <li>
-                <a href="#lokasi-hub" className="hover:text-purple-600 transition">
+                <a href="#lokasi-hub" className="hover:text-emerald-600 transition">
                   Lokasi Hub
                 </a>
               </li>
               {bantuanUrl && (
                 <li>
-                  <a href={bantuanUrl} target="_blank" rel="noreferrer" className="hover:text-purple-600 transition">
+                  <a href={bantuanUrl} target="_blank" rel="noreferrer" className="hover:text-emerald-600 transition">
                     Pusat Bantuan WhatsApp
                   </a>
                 </li>
@@ -143,7 +143,7 @@ export default function Footer({ onSelectCategory }) {
         </div>
 
         {/* Bottom Sub-bar */}
-        <div className="pt-8 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-slate-400">
+        <div className="pt-8 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-slate-500">
           <div>
             © 2026 Rent-Go. Seluruh hak cipta dilindungi.
           </div>

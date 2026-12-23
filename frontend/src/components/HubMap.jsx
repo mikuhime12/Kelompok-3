@@ -34,7 +34,7 @@ function FitHubs({ hubs, selectedHub }) {
   return null;
 }
 
-export default function HubMap({ hubs, tileUrl, attribution, selectedHubId, onSelectHub }) {
+export default function HubMap({ hubs, tileUrl, attribution, selectedHubId, onSelectHub, onPickCity }) {
   const points = hubs.filter(
     (hub) => Number.isFinite(hub.latitude) && Number.isFinite(hub.longitude)
   );
@@ -76,7 +76,7 @@ export default function HubMap({ hubs, tileUrl, attribution, selectedHubId, onSe
             <br />
             <button
               type="button"
-              onClick={() => onSelectHub?.(hub)}
+              onClick={() => (onPickCity ?? onSelectHub)?.(hub)}
               style={{ color: '#173c35', fontWeight: 700, marginTop: 4 }}
             >
               Pilih kota ini

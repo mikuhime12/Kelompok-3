@@ -44,7 +44,7 @@ export default function ChangePasswordModal({ user, onClose, onChanged }) {
   };
 
   const inputCls =
-    'w-full h-12 rounded-xl border border-slate-200 px-4 text-sm outline-none placeholder:text-slate-400 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/10';
+    'w-full h-12 rounded-xl border border-slate-200 px-4 text-sm outline-none placeholder:text-slate-500 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/10';
 
   return (
     <div

@@ -66,15 +66,15 @@ export default function AdminPage({
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-[#faf9fe] flex items-center justify-center text-sm text-slate-500 gap-2">
-        <Loader2 className="w-5 h-5 animate-spin text-purple-600" /> Memeriksa sesi login…
+      <div className="min-h-screen bg-[#f4f5ef] flex items-center justify-center text-sm text-slate-500 gap-2">
+        <Loader2 className="w-5 h-5 animate-spin text-emerald-600" /> Memeriksa sesi login…
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-[#faf9fe] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#f4f5ef] flex items-center justify-center p-4">
         <div className={`${cardCls} max-w-md w-full p-8 text-center space-y-4`}>
           <span className="mx-auto w-14 h-14 rounded-2xl bg-[#173c35] text-[#d5f36a] flex items-center justify-center">
             <LayoutDashboard className="w-7 h-7" />
@@ -96,7 +96,7 @@ export default function AdminPage({
   }
 
   return (
-    <div className="min-h-screen bg-[#faf9fe] text-slate-800 font-sans lg:flex">
+    <div className="min-h-screen bg-[#f4f5ef] text-slate-800 font-sans lg:flex">
       {/* Sidebar: mode siang putih-hijau, mode malam hitam-hijau (UI kit Rent-Go) */}
       <aside className={`lg:sticky lg:top-0 lg:h-screen lg:w-72 flex-shrink-0 flex flex-col ${
         isDarkMode
@@ -151,7 +151,7 @@ export default function AdminPage({
           })}
           {permissionApi.loading && (
             <p className={`px-4 py-3 text-xs flex items-center gap-2 ${
-              isDarkMode ? 'text-slate-400' : 'text-slate-500'
+              isDarkMode ? 'text-slate-500' : 'text-slate-500'
             }`}>
               <Loader2 className="w-4 h-4 animate-spin" /> Memuat izin…
             </p>
@@ -181,7 +181,7 @@ export default function AdminPage({
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-bold truncate">{user.nama}</span>
-              <span className={`block text-[11px] truncate ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>{user.email}</span>
+              <span className={`block text-[11px] truncate ${isDarkMode ? 'text-slate-500' : 'text-slate-500'}`}>{user.email}</span>
             </span>
             <Badge cls={roleMeta(user.role).cls}>{roleMeta(user.role).label}</Badge>
           </div>

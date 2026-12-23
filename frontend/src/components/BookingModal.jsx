@@ -6,8 +6,8 @@ import { useDebounced } from '../hooks/useApi';
 import { defaultRange, formatDateTime, formatRupiah, nowWibInput, validateRange } from '../lib/datetime';
 import { statusMeta } from '../lib/bookingStatus';
 
-const inputWrap = 'flex items-center bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-within:ring-2 focus-within:ring-purple-500/30';
-const labelCls = 'text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1';
+const inputWrap = 'flex items-center bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-within:ring-2 focus-within:ring-emerald-500/30';
+const labelCls = 'text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1';
 
 export default function BookingModal({ vehicle, isOpen, onClose, search, locations = [], user, onBooked, onOpenAuth }) {
   const uid = useId();
@@ -113,12 +113,12 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
         aria-modal="true"
         aria-labelledby={`${uid}-title`}
         tabIndex={-1}
-        className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-purple-100 relative max-h-[90vh] overflow-y-auto focus:outline-none"
+        className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-emerald-100 relative max-h-[90vh] overflow-y-auto focus:outline-none"
       >
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-5 right-5 p-2 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+          className="absolute top-5 right-5 p-2 rounded-full text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition"
           aria-label="Tutup jendela pemesanan"
         >
           <X className="w-5 h-5" />
@@ -134,11 +134,11 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
               Status: {meta.label}
             </span>
             <dl className="text-left text-xs bg-slate-50 rounded-2xl border border-slate-100 p-4 space-y-1.5">
-              <div className="flex justify-between gap-3"><dt className="text-slate-400">Kendaraan</dt><dd className="font-bold text-slate-800 text-right">{booking.vehicle.name}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-slate-400">Ambil</dt><dd className="font-semibold text-slate-800 text-right">{formatDateTime(booking.pickupAt)}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-slate-400">Kembali</dt><dd className="font-semibold text-slate-800 text-right">{formatDateTime(booking.returnAt)}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-slate-400">Total</dt><dd className="font-extrabold text-purple-700">{formatRupiah(booking.priceBreakdown.total)}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-slate-400">No. Pesanan</dt><dd className="font-mono text-[10px] text-slate-700 break-all text-right">{booking.id}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-slate-500">Kendaraan</dt><dd className="font-bold text-slate-800 text-right">{booking.vehicle.name}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-slate-500">Ambil</dt><dd className="font-semibold text-slate-800 text-right">{formatDateTime(booking.pickupAt)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-slate-500">Kembali</dt><dd className="font-semibold text-slate-800 text-right">{formatDateTime(booking.returnAt)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-slate-500">Total</dt><dd className="font-extrabold text-emerald-700">{formatRupiah(booking.priceBreakdown.total)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-slate-500">No. Pesanan</dt><dd className="font-mono text-[10px] text-slate-700 break-all text-right">{booking.id}</dd></div>
             </dl>
             {user ? (
               <p className="text-xs text-slate-500">Pantau status dan batalkan pesanan lewat menu <b>Historis</b>. Tim Rent-Go akan menghubungi WhatsApp Anda.</p>
@@ -160,7 +160,7 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
             <button
               type="button"
               onClick={onClose}
-              className="w-full bg-[#0e0c1f] text-white py-3 rounded-2xl text-xs font-bold hover:bg-purple-900 transition"
+              className="w-full bg-[#12211d] text-white py-3 rounded-2xl text-xs font-bold hover:bg-emerald-900 transition"
             >
               Kembali ke Beranda
             </button>
@@ -168,19 +168,19 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
         ) : (
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 uppercase">
+              <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 uppercase">
                 {vehicle.type === 'motor' ? 'RENTAL MOTOR' : 'RENTAL MOBIL'}
               </span>
-              <span className="text-[10px] text-slate-400 font-bold">Tahun {vehicle.year}</span>
+              <span className="text-[10px] text-slate-500 font-bold">Tahun {vehicle.year}</span>
             </div>
             <h3 id={`${uid}-title`} className="text-xl font-extrabold text-slate-900 mb-2 pr-10">{vehicle.name}</h3>
 
             <div className="flex items-center gap-4 bg-slate-50 p-3 rounded-2xl border border-slate-100 mb-5">
               <img src={vehicle.image} alt={vehicle.name} className="w-20 h-14 object-cover rounded-xl" />
               <div className="text-xs">
-                <span className="text-slate-400 block text-[10px]">Tarif Harian</span>
+                <span className="text-slate-500 block text-[10px]">Tarif Harian</span>
                 <span className="font-extrabold text-slate-900 text-sm">{formatRupiah(vehicle.price)}</span>
-                <span className="text-slate-400 text-[10px]"> {vehicle.priceUnit}</span>
+                <span className="text-slate-500 text-[10px]"> {vehicle.priceUnit}</span>
               </div>
             </div>
 
@@ -188,7 +188,7 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
               <div>
                 <label htmlFor={`${uid}-city`} className={labelCls}>Kota Pengambilan</label>
                 <div className={inputWrap}>
-                  <MapPin className="w-4 h-4 text-slate-400 mr-2" aria-hidden="true" />
+                  <MapPin className="w-4 h-4 text-slate-500 mr-2" aria-hidden="true" />
                   <select
                     id={`${uid}-city`}
                     value={cityId}
@@ -204,7 +204,7 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
                 <div>
                   <label htmlFor={`${uid}-pickup`} className={labelCls}>Ambil (WIB)</label>
                   <div className={inputWrap}>
-                    <Calendar className="w-4 h-4 text-slate-400 mr-2" aria-hidden="true" />
+                    <Calendar className="w-4 h-4 text-slate-500 mr-2" aria-hidden="true" />
                     <input
                       id={`${uid}-pickup`} type="datetime-local" step={900} min={nowWibInput()}
                       value={pickupAt} onChange={(e) => setPickupAt(e.target.value)}
@@ -215,7 +215,7 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
                 <div>
                   <label htmlFor={`${uid}-return`} className={labelCls}>Kembali (WIB)</label>
                   <div className={inputWrap}>
-                    <Calendar className="w-4 h-4 text-slate-400 mr-2" aria-hidden="true" />
+                    <Calendar className="w-4 h-4 text-slate-500 mr-2" aria-hidden="true" />
                     <input
                       id={`${uid}-return`} type="datetime-local" step={900} min={pickupAt}
                       value={returnAt} onChange={(e) => setReturnAt(e.target.value)}
@@ -233,7 +233,7 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
                     id={`${uid}-driver`}
                     value={withDriver ? 'yes' : 'no'}
                     onChange={(e) => setWithDriver(e.target.value === 'yes')}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500/30"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
                   >
                     <option value="no" disabled={!supportsSelf}>Lepas Kunci (Self-Drive)</option>
                     <option value="yes" disabled={!supportsDriver}>
@@ -247,7 +247,7 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
               <div>
                 <label htmlFor={`${uid}-name`} className={labelCls}>Nama Pemesan</label>
                 <div className={inputWrap}>
-                  <User className="w-4 h-4 text-slate-400 mr-2" aria-hidden="true" />
+                  <User className="w-4 h-4 text-slate-500 mr-2" aria-hidden="true" />
                   <input
                     id={`${uid}-name`} type="text" required autoComplete="name" maxLength={100}
                     value={userName} onChange={(e) => setUserName(e.target.value)}
@@ -262,7 +262,7 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
               <div>
                 <label htmlFor={`${uid}-phone`} className={labelCls}>Nomor WhatsApp</label>
                 <div className={inputWrap}>
-                  <Phone className="w-4 h-4 text-slate-400 mr-2" aria-hidden="true" />
+                  <Phone className="w-4 h-4 text-slate-500 mr-2" aria-hidden="true" />
                   <input
                     id={`${uid}-phone`} type="tel" required autoComplete="tel" inputMode="tel"
                     value={userPhone} onChange={(e) => setUserPhone(e.target.value)}
@@ -277,7 +277,7 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
               {/* Ketersediaan & harga dari server */}
               <div className="pt-3 border-t border-slate-100 text-xs space-y-1.5" aria-live="polite">
                 {rangeError ? (
-                  <p className="text-slate-400">Lengkapi jadwal untuk melihat harga.</p>
+                  <p className="text-slate-500">Lengkapi jadwal untuk melihat harga.</p>
                 ) : quoteLoading ? (
                   <p className="flex items-center gap-2 text-slate-500"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Mengecek ketersediaan & harga…</p>
                 ) : quoteError ? (
@@ -292,7 +292,7 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
                       <div className="flex justify-between text-slate-500"><span>Layanan Supir</span><span>{formatRupiah(price.driverSubtotal)}</span></div>
                     )}
                     <div className="flex justify-between text-slate-900 font-extrabold text-sm pt-2 border-t border-dashed border-slate-200">
-                      <span>Total Pembayaran</span><span className="text-purple-700">{formatRupiah(price.total)}</span>
+                      <span>Total Pembayaran</span><span className="text-emerald-700">{formatRupiah(price.total)}</span>
                     </div>
                   </>
                 ) : null}
@@ -301,14 +301,14 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
               {!user && (
                 <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-100 rounded-xl p-2.5">
                   Pesanan tanpa akun tidak masuk riwayat.{' '}
-                  <button type="button" onClick={() => { onClose(); onOpenAuth?.('login'); }} className="font-bold text-purple-700 underline">
+                  <button type="button" onClick={() => { onClose(); onOpenAuth?.('login'); }} className="font-bold text-emerald-700 underline">
                     Masuk dulu
                   </button>{' '}agar pesanan tersimpan di akun Anda.
                 </p>
               )}
 
-              <div className="flex items-center gap-2 text-[11px] text-slate-500 bg-purple-50/60 p-2.5 rounded-xl border border-purple-100">
-                <ShieldCheck className="w-4 h-4 text-purple-600 flex-shrink-0" />
+              <div className="flex items-center gap-2 text-[11px] text-slate-500 bg-emerald-50/60 p-2.5 rounded-xl border border-emerald-100">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
                 <span>Termasuk Proteksi All-Risk & pembatalan gratis hingga 24 jam sebelum penjemputan.</span>
               </div>
 
@@ -321,7 +321,7 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
               <button
                 type="submit"
                 disabled={!canSubmit}
-                className="w-full bg-gradient-to-r from-[#6320ee] to-[#5113d9] hover:from-[#571ad6] hover:to-[#450ec2] text-white text-xs sm:text-sm font-bold py-3.5 rounded-2xl shadow-lg shadow-purple-600/25 transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
+                className="w-full bg-gradient-to-r from-[#1e5a4a] to-[#173c35] hover:from-[#20564b] hover:to-[#122e28] text-white text-xs sm:text-sm font-bold py-3.5 rounded-2xl shadow-lg shadow-emerald-600/25 transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
               >
                 {submitState.loading && <Loader2 className="w-4 h-4 animate-spin" />}
                 {submitState.loading ? 'Mengirim pesanan…' : 'Konfirmasi & Pesan Sekarang'}

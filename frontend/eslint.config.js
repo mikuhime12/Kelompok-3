@@ -19,6 +19,13 @@ export default defineConfig([
     },
   },
 
+  // Test frontend berjalan di Node (node --test)
+  {
+    files: ['test/**/*.js', 'vite.config.js'],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
   // Konfigurasi khusus backend Node.js
   {
     files: ['backend/**/*.js'],

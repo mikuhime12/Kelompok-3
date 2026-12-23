@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { apiJson } from '../../lib/api';
 import { inputCls, labelCls } from './shared';
+import { httpsUrlProblem } from '../../lib/validation';
 
 const EMPTY_VEHICLE = {
   id: '', name: '', category: 'Mobil', type: 'car', year: '', badge: '', badgeColor: 'blue',
@@ -55,6 +56,12 @@ export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
 
   const submit = async (e) => {
     e.preventDefault();
+    const photoProblem = httpsUrlProblem(form.image, 'URL foto utama')
+      || httpsUrlProblem(form.fallbackImage, 'URL foto cadangan');
+    if (photoProblem) {
+      setError(new Error(photoProblem));
+      return;
+    }
     setBusy(true);
     setError(null);
     const body = {
@@ -85,7 +92,7 @@ export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
   );
 
   return (
-    <form onSubmit={submit} className="rounded-2xl border border-purple-200 bg-purple-50/30 p-4 space-y-3">
+    <form onSubmit={submit} className="rounded-2xl border border-emerald-200 bg-emerald-50/30 p-4 space-y-3">
       <h3 className="text-sm font-extrabold text-slate-900">{isNew ? 'Tambah kendaraan' : `Ubah ${initial.name}`}</h3>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {field('id', 'ID (slug)', { required: true, disabled: !isNew, placeholder: 'toyota-innova' })}
@@ -110,8 +117,8 @@ export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
         {uploading && <p role="status" className="text-[11px] text-slate-500 mt-1 flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Mengunggah…</p>}
         {uploadError && <p role="alert" className="text-[11px] text-red-600 mt-1">{uploadError}</p>}
       </div>
-      {field('image', 'atau URL foto utama (https://…)', { type: 'url' })}
-      {field('fallbackImage', 'URL foto cadangan (opsional)', { type: 'url' })}
+      {field('image', 'atau URL foto utama (https://…)', { type: 'url', pattern: 'https://.*', title: 'URL foto wajib diawali https://' })}
+      {field('fallbackImage', 'URL foto cadangan (opsional, https://…)', { type: 'url', pattern: 'https://.*', title: 'URL foto wajib diawali https://' })}
       {form.image && <img src={form.image} alt="Pratinjau foto kendaraan" className="h-24 rounded-xl object-cover border border-slate-200" />}
       {field('description', 'Deskripsi')}
       <div className="flex flex-wrap gap-4 text-xs font-semibold text-slate-700">
@@ -120,7 +127,7 @@ export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
         <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={form.active} onChange={set('active')} /> Aktif</label>
       </div>
       <fieldset>
-        <legend className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Stok unit per kota (0 = tidak tersedia)</legend>
+        <legend className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Stok unit per kota (0 = tidak tersedia)</legend>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {locations.map((l) => (
             <label key={l.id} className="flex items-center justify-between gap-2 text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
@@ -132,7 +139,7 @@ export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
       </fieldset>
       {error && !error.details?.length && <p role="alert" className="text-xs font-semibold text-red-600">{error.message}</p>}
       <div className="flex gap-2">
-        <button type="submit" disabled={busy} className="inline-flex items-center gap-1.5 bg-[#0e0c1f] text-white text-xs font-bold px-4 py-2 rounded-xl disabled:opacity-60">
+        <button type="submit" disabled={busy} className="inline-flex items-center gap-1.5 bg-[#12211d] text-white text-xs font-bold px-4 py-2 rounded-xl disabled:opacity-60">
           {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Simpan
         </button>
         <button type="button" onClick={onCancel} className="text-xs font-bold text-slate-600 px-3 py-2">Batal</button>

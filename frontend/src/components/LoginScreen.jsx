@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { ArrowRight, CarFront, KeyRound, Mail, Moon, Sun, X } from 'lucide-react';
+import { ArrowRight, CarFront, Eye, EyeOff, KeyRound, Mail, Moon, Sun, X } from 'lucide-react';
 import { apiJson } from '../lib/api';
 import { useModalA11y } from '../hooks/useModalA11y';
+import { validateAuthForm } from '../lib/validation';
 
 // Mode: login | register | forgot (minta tautan reset) | reset (dari tautan email)
 export default function LoginScreen({
@@ -17,11 +18,15 @@ export default function LoginScreen({
   const [isError, setIsError] = useState(false);
   const [needsVerification, setNeedsVerification] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [showPassword, setShowPassword] = useState(false);
   const dialogRef = useModalA11y(true, onClose);
   const isRegistering = mode === 'register';
 
   const switchMode = (next) => {
     setMode(next);
+    setFieldErrors({});
+    setShowPassword(false);
     setFeedback('');
     setIsError(false);
     setNeedsVerification(false);
@@ -36,17 +41,15 @@ export default function LoginScreen({
     setIsError(false);
     setNeedsVerification(false);
 
-    if (mode === 'reset' && password !== confirmPassword) {
-      setIsError(true);
-      setFeedback('Konfirmasi password baru tidak sama.');
-      return;
-    }
+    const errors = validateAuthForm(mode, { name, email, password, confirmPassword });
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
     setLoading(true);
     try {
       if (mode === 'register') {
         const data = await apiJson('/api/register', {
           method: 'POST',
-          json: { nama: name, email, password },
+          json: { nama: name.trim(), email: email.trim().toLowerCase(), password },
         });
         setFeedback(data.message || 'Registrasi berhasil. Periksa email Anda untuk verifikasi.');
         setMode('login');
@@ -54,7 +57,7 @@ export default function LoginScreen({
       } else if (mode === 'forgot') {
         const data = await apiJson('/api/forgot-password', {
           method: 'POST',
-          json: { email },
+          json: { email: email.trim().toLowerCase() },
         });
         setFeedback(data.message);
       } else if (mode === 'reset') {
@@ -69,7 +72,7 @@ export default function LoginScreen({
       } else {
         const data = await apiJson('/api/login', {
           method: 'POST',
-          json: { email, password },
+          json: { email: email.trim().toLowerCase(), password },
         });
         onLogin(data.user);
       }
@@ -88,7 +91,7 @@ export default function LoginScreen({
     try {
       const data = await apiJson('/api/resend-verification', {
         method: 'POST',
-        json: { email },
+        json: { email: email.trim().toLowerCase() },
       });
       setIsError(false);
       setNeedsVerification(false);
@@ -124,7 +127,7 @@ export default function LoginScreen({
       <button
         type="button"
         onClick={onToggleDarkMode}
-        className="fixed top-4 right-16 z-[70] w-10 h-10 rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm hover:text-purple-700 transition flex items-center justify-center"
+        className="fixed top-4 right-16 z-[70] w-10 h-10 rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm hover:text-emerald-700 transition flex items-center justify-center"
         aria-label={isDarkMode ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
         title={isDarkMode ? 'Mode terang' : 'Mode gelap'}
       >
@@ -167,7 +170,7 @@ export default function LoginScreen({
 {subtitle}
           </p>
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-5" noValidate>
             {isRegistering && (
               <label className="block">
                 <span className="block text-xs font-bold text-slate-700 mb-2">Nama lengkap</span>
@@ -175,53 +178,73 @@ export default function LoginScreen({
                   type="text"
                   required
                   autoComplete="name"
+                  maxLength={100}
+                  aria-invalid={Boolean(fieldErrors.name)}
+                  aria-describedby={fieldErrors.name ? 'auth-name-error' : undefined}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   placeholder="Nama lengkap"
-                  className="w-full h-12 rounded-xl border border-slate-200 px-4 text-sm outline-none placeholder:text-slate-400 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/10"
+                  className="w-full h-12 rounded-xl border border-slate-200 px-4 text-sm outline-none placeholder:text-slate-500 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/10"
                 />
+                {fieldErrors.name && <span id="auth-name-error" role="alert" className="block text-xs font-semibold text-red-600 mt-1.5">{fieldErrors.name}</span>}
               </label>
             )}
             {mode !== 'reset' && (
             <label className="block">
               <span className="block text-xs font-bold text-slate-700 mb-2">Email</span>
               <span className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 h-12 focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-700/10">
-                <Mail className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                <Mail className="w-4 h-4 text-slate-500" aria-hidden="true" />
                 <input
                   type={mode === 'login' ? 'text' : 'email'}
                   required
                   autoComplete="email"
+                  maxLength={100}
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? 'auth-email-error' : undefined}
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                   placeholder={mode === 'login' ? 'nama@email.com atau admin' : 'nama@email.com'}
-                  className="w-full text-sm outline-none placeholder:text-slate-400"
+                  className="w-full text-sm outline-none placeholder:text-slate-500"
                 />
               </span>
+              {fieldErrors.email && <span id="auth-email-error" role="alert" className="block text-xs font-semibold text-red-600 mt-1.5">{fieldErrors.email}</span>}
             </label>
             )}
             {mode !== 'forgot' && (
             <label className="block">
               <span className="block text-xs font-bold text-slate-700 mb-2">{mode === 'reset' ? 'Password baru' : 'Kata sandi'}</span>
               <span className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 h-12 focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-700/10">
-                <KeyRound className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                <KeyRound className="w-4 h-4 text-slate-500" aria-hidden="true" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   minLength={mode === 'login' ? undefined : 8}
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? 'auth-password-error' : undefined}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder={mode === 'login' ? 'Masukkan kata sandi' : 'Buat kata sandi (min. 8 karakter)'}
-                  className="w-full text-sm outline-none placeholder:text-slate-400"
+                  className="w-full text-sm outline-none placeholder:text-slate-500"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                  aria-pressed={showPassword}
+                  className="text-slate-500 hover:text-emerald-800 flex-shrink-0"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </span>
+              {fieldErrors.password && <span id="auth-password-error" role="alert" className="block text-xs font-semibold text-red-600 mt-1.5">{fieldErrors.password}</span>}
             </label>
             )}
             {mode === 'reset' && (
               <label className="block">
                 <span className="block text-xs font-bold text-slate-700 mb-2">Ulangi password baru</span>
                 <span className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 h-12 focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-700/10">
-                  <KeyRound className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                  <KeyRound className="w-4 h-4 text-slate-500" aria-hidden="true" />
                   <input
                     type="password"
                     required
@@ -230,7 +253,7 @@ export default function LoginScreen({
                     value={confirmPassword}
                     onChange={(event) => setConfirmPassword(event.target.value)}
                     placeholder="Ulangi password baru"
-                    className="w-full text-sm outline-none placeholder:text-slate-400"
+                    className="w-full text-sm outline-none placeholder:text-slate-500"
                   />
                 </span>
               </label>

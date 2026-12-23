@@ -248,12 +248,12 @@ export function printTransactionsReport(report) {
   h1 { font-size: 18px; margin: 0; } .sub { color: #64748b; margin: 2px 0 12px; }
   .summary { display: flex; gap: 12px; margin-bottom: 14px; }
   .summary div { border: 1px solid #e9e4fb; border-radius: 10px; padding: 8px 12px; }
-  .summary b { display: block; font-size: 13px; color: #5113d9; }
+  .summary b { display: block; font-size: 13px; color: #173c35; }
   table { width: 100%; border-collapse: collapse; }
-  th { background: #5113d9; color: #fff; text-align: left; padding: 5px 6px; font-size: 9px; }
+  th { background: #173c35; color: #fff; text-align: left; padding: 5px 6px; font-size: 9px; }
   td { border-bottom: 1px solid #eee9fb; padding: 4px 6px; vertical-align: top; }
   td.num { text-align: right; white-space: nowrap; }
-  tr:nth-child(even) td { background: #faf9fe; }
+  tr:nth-child(even) td { background: #f4f5ef; }
 </style></head><body>
 <h1>Laporan Transaksi Rent-Go</h1>
 <p class="sub">Dibuat ${escapeXml(formatDateTime(report.generatedAt))} · ${report.summary.transactions} transaksi${report.meta?.truncated ? ` · <b>TERPOTONG: ${report.rows.length} dari ${report.meta.total} baris</b>` : ''}</p>

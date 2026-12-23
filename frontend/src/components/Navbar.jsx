@@ -10,6 +10,7 @@ export default function Navbar({
   onOpenAdmin,
   onOpenLookup,
   onOpenChangePassword,
+  authLoading = false,
   isAdmin = false,
   isLoggedIn = false,
   historyCount = 0,
@@ -30,7 +31,7 @@ export default function Navbar({
   }, [mobileMenuOpen]);
 
   return (
-    <header className="sticky top-0 z-50 bg-[#faf9fe]/90 backdrop-blur-md border-b border-purple-100/60 transition-all">
+    <header className="sticky top-0 z-50 bg-[#f4f5ef]/90 backdrop-blur-md border-b border-emerald-100/60 transition-all">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-20">
           
@@ -48,7 +49,7 @@ export default function Navbar({
               <div className="flex items-center gap-1">
                 <span className="text-xl font-extrabold text-slate-900 tracking-tight">Rent-Go</span>
               </div>
-              <span className="text-[9px] font-bold tracking-widest text-slate-400 uppercase -mt-1">
+              <span className="text-[9px] font-bold tracking-widest text-slate-500 uppercase -mt-1">
                 RENTAL KENDARAAN
               </span>
             </div>
@@ -58,28 +59,28 @@ export default function Navbar({
           <nav className="hidden lg:flex items-center gap-7">
             <a 
               href="#armada"
-              className="text-sm font-semibold text-slate-700 hover:text-purple-700 transition"
+              className="text-sm font-semibold text-slate-700 hover:text-emerald-700 transition"
               onClick={() => onSelectCategory && onSelectCategory('Semua')}
             >
               Armada
             </a>
             <a 
               href="#armada" 
-              className="text-sm font-semibold text-slate-700 hover:text-purple-700 transition"
+              className="text-sm font-semibold text-slate-700 hover:text-emerald-700 transition"
               onClick={() => onSelectCategory && onSelectCategory('Sewa Motor')}
             >
               Sewa Motor
             </a>
             <a 
               href="#armada" 
-              className="text-sm font-semibold text-slate-700 hover:text-purple-700 transition"
+              className="text-sm font-semibold text-slate-700 hover:text-emerald-700 transition"
               onClick={() => onSelectCategory && onSelectCategory('Mobil')}
             >
               Sewa Mobil
             </a>
             <a 
               href="#lokasi-hub" 
-              className="text-sm font-semibold text-slate-700 hover:text-purple-700 transition"
+              className="text-sm font-semibold text-slate-700 hover:text-emerald-700 transition"
             >
               Lokasi Hub
             </a>
@@ -90,7 +91,7 @@ export default function Navbar({
             <button
               type="button"
               onClick={onToggleDarkMode}
-              className="w-9 h-9 rounded-full border border-slate-200 bg-white text-slate-600 hover:text-purple-700 hover:border-purple-300 transition flex items-center justify-center"
+              className="w-9 h-9 rounded-full border border-slate-200 bg-white text-slate-600 hover:text-emerald-700 hover:border-emerald-300 transition flex items-center justify-center"
               aria-label={isDarkMode ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
               title={isDarkMode ? 'Mode terang' : 'Mode gelap'}
             >
@@ -99,28 +100,30 @@ export default function Navbar({
             <button
               type="button"
               onClick={onOpenLookup}
-              className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-purple-700 transition"
+              className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-emerald-700 transition"
             >
-              <ClipboardList className="w-3.5 h-3.5 text-purple-600" />
+              <ClipboardList className="w-3.5 h-3.5 text-emerald-600" />
               <span>Cek Pesanan</span>
             </button>
             {isAdmin && <button
               type="button"
               onClick={onOpenAdmin}
-              className="flex items-center gap-1.5 text-xs font-bold text-purple-700 hover:text-purple-900 transition"
+              className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-900 transition"
             >
               <LayoutDashboard className="w-3.5 h-3.5" />
               <span>Admin</span>
             </button>}
-            {isLoggedIn ? <button
+            {authLoading ? (
+              <span className="text-xs font-semibold text-slate-500" aria-live="polite">Memeriksa sesi…</span>
+            ) : isLoggedIn ? <button
               type="button"
               onClick={onOpenHistory}
-              className="relative flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-purple-700 transition"
+              className="relative flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-emerald-700 transition"
             >
-              <History className="w-3.5 h-3.5 text-purple-600" />
+              <History className="w-3.5 h-3.5 text-emerald-600" />
               <span>Historis</span>
               {historyCount > 0 && (
-                <span className="min-w-4 h-4 px-1 rounded-full bg-purple-600 text-white text-[9px] font-black flex items-center justify-center">
+                <span className="min-w-4 h-4 px-1 rounded-full bg-emerald-600 text-white text-[9px] font-black flex items-center justify-center">
                   {historyCount > 99 ? '99+' : historyCount}
                 </span>
               )}
@@ -134,15 +137,15 @@ export default function Navbar({
                 href={bantuanUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-purple-700 transition"
+                className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-emerald-700 transition"
               >
-                <Headphones className="w-3.5 h-3.5 text-purple-600" />
+                <Headphones className="w-3.5 h-3.5 text-emerald-600" />
                 <span>Bantuan</span>
               </a>
             )}
 
             {isLoggedIn && <button type="button" onClick={onOpenChangePassword} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-emerald-800 transition px-1 py-1.5">
-              <KeyRound className="w-3.5 h-3.5 text-purple-600" /> Ganti Password
+              <KeyRound className="w-3.5 h-3.5 text-emerald-600" /> Ganti Password
             </button>}
             {isLoggedIn && <button type="button" onClick={onLogout} className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 hover:text-emerald-800 transition px-2 py-1.5">
               <LogOut className="w-3.5 h-3.5" /> Keluar
@@ -154,7 +157,7 @@ export default function Navbar({
             <button
               type="button"
               onClick={onToggleDarkMode}
-              className="w-9 h-9 rounded-full border border-slate-200 bg-white text-slate-600 hover:text-purple-700 transition flex items-center justify-center"
+              className="w-9 h-9 rounded-full border border-slate-200 bg-white text-slate-600 hover:text-emerald-700 transition flex items-center justify-center"
               aria-label={isDarkMode ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
               title={isDarkMode ? 'Mode terang' : 'Mode gelap'}
             >
@@ -175,14 +178,14 @@ export default function Navbar({
 
         {/* Mobile Dropdown Menu */}
         {mobileMenuOpen && (
-          <div id="mobile-menu" className="lg:hidden py-4 border-t border-purple-100/80 space-y-3 bg-white/95 backdrop-blur-lg rounded-b-2xl px-4 shadow-xl">
+          <div id="mobile-menu" className="lg:hidden py-4 border-t border-emerald-100/80 space-y-3 bg-white/95 backdrop-blur-lg rounded-b-2xl px-4 shadow-xl">
             <a
               href="#armada"
               onClick={() => {
                 setMobileMenuOpen(false);
                 onSelectCategory && onSelectCategory('Semua');
               }}
-              className="block py-2 text-sm font-semibold text-slate-700 hover:text-purple-700"
+              className="block py-2 text-sm font-semibold text-slate-700 hover:text-emerald-700"
             >
               Armada
             </a>
@@ -192,7 +195,7 @@ export default function Navbar({
                 setMobileMenuOpen(false);
                 onSelectCategory && onSelectCategory('Sewa Motor');
               }}
-              className="block py-2 text-sm font-semibold text-slate-700 hover:text-purple-700"
+              className="block py-2 text-sm font-semibold text-slate-700 hover:text-emerald-700"
             >
               Sewa Motor
             </a>
@@ -202,14 +205,14 @@ export default function Navbar({
                 setMobileMenuOpen(false);
                 onSelectCategory && onSelectCategory('Mobil');
               }}
-              className="block py-2 text-sm font-semibold text-slate-700 hover:text-purple-700"
+              className="block py-2 text-sm font-semibold text-slate-700 hover:text-emerald-700"
             >
               Sewa Mobil
             </a>
             <a
               href="#lokasi-hub"
               onClick={() => setMobileMenuOpen(false)}
-              className="block py-2 text-sm font-semibold text-slate-700 hover:text-purple-700"
+              className="block py-2 text-sm font-semibold text-slate-700 hover:text-emerald-700"
             >
               Lokasi Hub
             </a>
@@ -222,7 +225,7 @@ export default function Navbar({
                     rel="noreferrer"
                     className="flex items-center gap-1.5 text-xs font-semibold text-slate-600"
                   >
-                    <Headphones className="w-3.5 h-3.5 text-purple-600" />
+                    <Headphones className="w-3.5 h-3.5 text-emerald-600" />
                     <span>Bantuan</span>
                   </a>
                 )}
@@ -231,13 +234,13 @@ export default function Navbar({
                   onClick={() => { setMobileMenuOpen(false); onOpenLookup(); }}
                   className="flex items-center gap-1.5 text-xs font-semibold text-slate-600"
                 >
-                  <ClipboardList className="w-3.5 h-3.5 text-purple-600" />
+                  <ClipboardList className="w-3.5 h-3.5 text-emerald-600" />
                   <span>Cek Pesanan</span>
                 </button>
                 {isAdmin && <button
                   type="button"
                   onClick={() => { setMobileMenuOpen(false); onOpenAdmin(); }}
-                  className="flex items-center gap-1.5 text-xs font-bold text-purple-700"
+                  className="flex items-center gap-1.5 text-xs font-bold text-emerald-700"
                 >
                   <LayoutDashboard className="w-3.5 h-3.5" />
                   <span>Admin</span>
@@ -250,10 +253,10 @@ export default function Navbar({
                   }}
                   className="relative flex items-center gap-1.5 text-xs font-semibold text-slate-600"
                 >
-                  <History className="w-3.5 h-3.5 text-purple-600" />
+                  <History className="w-3.5 h-3.5 text-emerald-600" />
                   <span>Historis</span>
                   {historyCount > 0 && (
-                    <span className="min-w-4 h-4 px-1 rounded-full bg-purple-600 text-white text-[9px] font-black flex items-center justify-center">
+                    <span className="min-w-4 h-4 px-1 rounded-full bg-emerald-600 text-white text-[9px] font-black flex items-center justify-center">
                       {historyCount > 99 ? '99+' : historyCount}
                     </span>
                   )}
@@ -263,11 +266,13 @@ export default function Navbar({
                   onClick={() => { setMobileMenuOpen(false); onOpenChangePassword?.(); }}
                   className="flex items-center gap-1.5 text-xs font-semibold text-slate-600"
                 >
-                  <KeyRound className="w-3.5 h-3.5 text-purple-600" />
+                  <KeyRound className="w-3.5 h-3.5 text-emerald-600" />
                   <span>Ganti Password</span>
                 </button>}
               </div>
-              {isLoggedIn ? <button type="button" onClick={() => { setMobileMenuOpen(false); onLogout(); }} className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 px-3 py-1.5 rounded-lg border border-slate-200">
+              {authLoading ? (
+                <span className="text-xs font-semibold text-slate-500">Memeriksa sesi…</span>
+              ) : isLoggedIn ? <button type="button" onClick={() => { setMobileMenuOpen(false); onLogout(); }} className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 px-3 py-1.5 rounded-lg border border-slate-200">
                 <LogOut className="w-3.5 h-3.5" /> Keluar
               </button> : <div className="flex items-center gap-2">
                 <button type="button" onClick={() => { setMobileMenuOpen(false); onOpenAuth('login'); }} className="text-xs font-bold text-slate-700 px-2 py-1.5">Masuk</button>

@@ -32,15 +32,15 @@ export function BookingCard({ booking, onChanged, token }) {
   };
 
   return (
-    <article className="rounded-2xl border border-slate-200 bg-white p-4 hover:border-purple-200 transition">
+    <article className="rounded-2xl border border-slate-200 bg-white p-4 hover:border-emerald-200 transition">
       <div className="flex items-start gap-3 sm:gap-4">
-        <div className="w-14 h-14 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center flex-shrink-0">
+        <div className="w-14 h-14 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
           <CarFront className="w-6 h-6" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">
+              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5">
                 {booking.rentalType === 'driver' ? 'Dengan Supir' : 'Lepas Kunci'}
               </p>
               <h3 className="font-extrabold text-sm sm:text-base text-slate-900 truncate">{booking.vehicle.name}</h3>
@@ -51,13 +51,13 @@ export function BookingCard({ booking, onChanged, token }) {
           <dl className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-slate-500">
             <div><dt className="inline">Ambil: </dt><dd className="inline font-semibold text-slate-700">{formatDateTime(booking.pickupAt)}</dd></div>
             <div><dt className="inline">Kembali: </dt><dd className="inline font-semibold text-slate-700">{formatDateTime(booking.returnAt)}</dd></div>
-            <div className="flex items-center gap-1"><MapPin className="w-3 h-3 text-purple-500" aria-hidden="true" /><span className="capitalize">{booking.cityId}</span> · {booking.durationDays} hari</div>
+            <div className="flex items-center gap-1"><MapPin className="w-3 h-3 text-emerald-500" aria-hidden="true" /><span className="capitalize">{booking.cityId}</span> · {booking.durationDays} hari</div>
             <div className="sm:text-right font-extrabold text-slate-900">{formatRupiah(booking.priceBreakdown.total)}</div>
           </dl>
           {booking.cancelReason && <p className="mt-1 text-[11px] text-slate-500">Alasan: {booking.cancelReason}</p>}
 
           <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
-            <span className="text-[10px] text-slate-400">Dipesan {formatDateTime(booking.createdAt)}</span>
+            <span className="text-[10px] text-slate-500">Dipesan {formatDateTime(booking.createdAt)}</span>
             {CANCELLABLE.includes(booking.status) && !confirming && (
               <button type="button" onClick={() => setConfirming(true)} className="text-[11px] font-bold text-red-600 hover:underline">
                 Batalkan pesanan
@@ -111,18 +111,18 @@ export default function HistoryModal({ isOpen, onClose, user, history }) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="w-full sm:max-w-2xl max-h-[92vh] sm:max-h-[82vh] bg-white sm:rounded-3xl rounded-t-3xl border border-purple-100 shadow-2xl overflow-hidden flex flex-col focus:outline-none"
+        className="w-full sm:max-w-2xl max-h-[92vh] sm:max-h-[82vh] bg-white sm:rounded-3xl rounded-t-3xl border border-emerald-100 shadow-2xl overflow-hidden flex flex-col focus:outline-none"
       >
         <header className="px-5 sm:px-7 py-5 border-b border-slate-100 flex items-center justify-between gap-3">
           <div>
-            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-purple-600 mb-1">Aktivitas Sewa</p>
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-emerald-600 mb-1">Aktivitas Sewa</p>
             <h2 id={titleId} className="text-xl sm:text-2xl font-extrabold text-slate-900">History Pemesanan</h2>
           </div>
           <div className="flex items-center gap-1">
-            <button type="button" onClick={reload} disabled={loading} className="w-10 h-10 rounded-full flex items-center justify-center text-slate-400 hover:text-purple-700 hover:bg-slate-100 transition disabled:opacity-50" aria-label="Muat ulang status pesanan">
+            <button type="button" onClick={reload} disabled={loading} className="w-10 h-10 rounded-full flex items-center justify-center text-slate-500 hover:text-emerald-700 hover:bg-slate-100 transition disabled:opacity-50" aria-label="Muat ulang status pesanan">
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
-            <button type="button" onClick={onClose} className="w-10 h-10 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition" aria-label="Tutup history">
+            <button type="button" onClick={onClose} className="w-10 h-10 rounded-full flex items-center justify-center text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition" aria-label="Tutup history">
               <X className="w-5 h-5" />
             </button>
           </div>
@@ -133,17 +133,17 @@ export default function HistoryModal({ isOpen, onClose, user, history }) {
             <p className="py-10 text-center text-sm text-slate-500">Masuk untuk melihat riwayat pemesanan akun Anda.</p>
           ) : loading && !data ? (
             <div className="py-14 flex flex-col items-center gap-3 text-slate-500 text-sm">
-              <Loader2 className="w-6 h-6 animate-spin text-purple-600" /> Memuat riwayat…
+              <Loader2 className="w-6 h-6 animate-spin text-emerald-600" /> Memuat riwayat…
             </div>
           ) : error ? (
             <div role="alert" className="py-10 text-center space-y-3">
               <AlertCircle className="w-8 h-8 text-red-500 mx-auto" />
               <p className="text-sm font-semibold text-red-600">{error.message}</p>
-              <button type="button" onClick={reload} className="px-4 py-2 bg-purple-600 text-white rounded-xl text-xs font-bold">Coba Lagi</button>
+              <button type="button" onClick={reload} className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold">Coba Lagi</button>
             </div>
           ) : items.length === 0 ? (
             <div className="py-14 px-5 text-center border border-dashed border-slate-200 rounded-2xl bg-slate-50/50">
-              <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200 text-purple-600 flex items-center justify-center mx-auto mb-4 shadow-sm">
+              <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200 text-emerald-600 flex items-center justify-center mx-auto mb-4 shadow-sm">
                 <CalendarClock className="w-6 h-6" />
               </div>
               <h3 className="font-extrabold text-slate-900 mb-1">Belum ada riwayat pemesanan</h3>

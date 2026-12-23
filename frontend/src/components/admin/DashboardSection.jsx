@@ -24,12 +24,12 @@ const STATUS_COLORS = {
   rejected: '#ef4444',
 };
 
-function StatCard({ icon: Icon, label, value, hint, accent = 'bg-purple-50 text-purple-700' }) {
+function StatCard({ icon: Icon, label, value, hint, accent = 'bg-emerald-50 text-emerald-700' }) {
   return (
     <div className={`${cardCls} p-5`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</p>
           <p className="mt-1 text-2xl font-extrabold text-slate-900 truncate">{value}</p>
           {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
         </div>
@@ -50,7 +50,7 @@ function MonthlyChart({ monthly }) {
           <h3 className="text-sm font-extrabold text-slate-900">Grafik Pendapatan &amp; Pemesanan</h3>
           <p className="text-xs text-slate-500">6 bulan terakhir</p>
         </div>
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-purple-700">
+        <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700">
           <TrendingUp className="w-4 h-4" /> {formatRupiah(monthly.reduce((n, m) => n + m.revenue, 0))}
         </span>
       </div>
@@ -60,15 +60,15 @@ function MonthlyChart({ monthly }) {
           <div key={m.month} className="flex-1 flex flex-col items-center gap-2 min-w-0 h-full justify-end">
             <span className="text-[10px] font-bold text-slate-500">{m.bookings}×</span>
             <div
-              className="w-full max-w-12 rounded-t-xl bg-gradient-to-t from-[#5113d9] to-[#8b5cf6] transition-all"
+              className="w-full max-w-12 rounded-t-xl bg-gradient-to-t from-[#173c35] to-[#2f7d5f] transition-all"
               style={{ height: `${Math.max(3, (m.revenue / maxRevenue) * 72)}%` }}
               title={`${monthLabel(m.month)} — ${formatRupiah(m.revenue)}`}
             />
-            <span className="text-[10px] font-semibold text-slate-400">{monthLabel(m.month)}</span>
+            <span className="text-[10px] font-semibold text-slate-500">{monthLabel(m.month)}</span>
           </div>
         ))}
       </div>
-      <p className="mt-3 text-[11px] text-slate-400">Tinggi batang = pendapatan bulan itu · angka di atas = jumlah pemesanan.</p>
+      <p className="mt-3 text-[11px] text-slate-500">Tinggi batang = pendapatan bulan itu · angka di atas = jumlah pemesanan.</p>
     </div>
   );
 }
@@ -95,7 +95,7 @@ function StatusDonut({ byStatus }) {
         >
           <div className="absolute inset-4 bg-white rounded-full flex flex-col items-center justify-center">
             <span className="text-xl font-extrabold text-slate-900">{total}</span>
-            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Transaksi</span>
+            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Transaksi</span>
           </div>
         </div>
         <ul className="space-y-2 text-xs min-w-0">
@@ -140,15 +140,15 @@ export default function DashboardSection({ onNavigate }) {
             <div className={`${cardCls} p-5 sm:p-6 xl:col-span-3`}>
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                  <History className="w-4 h-4 text-purple-600" /> Aktivitas Terbaru
+                  <History className="w-4 h-4 text-emerald-600" /> Aktivitas Terbaru
                 </h3>
                 <button type="button" onClick={() => onNavigate('transaksi')}
-                  className="text-xs font-bold text-purple-700 hover:text-purple-900">Lihat transaksi</button>
+                  className="text-xs font-bold text-emerald-700 hover:text-emerald-900">Lihat transaksi</button>
               </div>
               <ul className="divide-y divide-slate-100">
                 {data.recentActivity.map((item) => (
                   <li key={`${item.kind}-${item.ref_id}`} className="py-3 flex items-center gap-3 text-xs">
-                    <span className="w-9 h-9 rounded-full bg-purple-50 text-purple-700 font-extrabold flex items-center justify-center flex-shrink-0">
+                    <span className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-700 font-extrabold flex items-center justify-center flex-shrink-0">
                       {initials(item.title)}
                     </span>
                     <div className="min-w-0 flex-1">
@@ -169,7 +169,7 @@ export default function DashboardSection({ onNavigate }) {
 
             <div className={`${cardCls} p-5 sm:p-6 xl:col-span-2`}>
               <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2 mb-4">
-                <Wallet className="w-4 h-4 text-purple-600" /> Ringkasan Pembayaran
+                <Wallet className="w-4 h-4 text-emerald-600" /> Ringkasan Pembayaran
               </h3>
               <ul className="space-y-3">
                 {data.paymentsByStatus.map((row) => (
@@ -181,7 +181,7 @@ export default function DashboardSection({ onNavigate }) {
                 ))}
                 {data.paymentsByStatus.length === 0 && <li className="text-sm text-slate-500">Belum ada pembayaran.</li>}
               </ul>
-              <div className="mt-5 rounded-2xl bg-[#faf9fe] border border-purple-100 p-4 text-xs space-y-2">
+              <div className="mt-5 rounded-2xl bg-[#f4f5ef] border border-emerald-100 p-4 text-xs space-y-2">
                 <p className="flex items-center gap-2 text-slate-600">
                   <Clock3 className="w-4 h-4 text-amber-500" />
                   <span><b className="text-slate-900">{data.totals.pendingBookings}</b> transaksi menunggu konfirmasi</span>

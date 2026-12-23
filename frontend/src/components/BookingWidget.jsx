@@ -61,7 +61,7 @@ export default function BookingWidget({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-16">
-      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-purple-100/90 shadow-xl shadow-purple-950/5">
+      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-emerald-100/90 shadow-xl shadow-emerald-950/5">
         
         {/* Top Header Switch / Tabs */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100">
@@ -74,7 +74,7 @@ export default function BookingWidget({
                 onClick={() => setRentalType('self')}
                 className={`px-4 sm:px-5 py-2 rounded-full text-xs font-bold transition-all ${
                   rentalType === 'self'
-                    ? 'bg-[#0e0c1f] text-white shadow-sm'
+                    ? 'bg-[#12211d] text-white shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -85,7 +85,7 @@ export default function BookingWidget({
                 onClick={() => setRentalType('driver')}
                 className={`px-4 sm:px-5 py-2 rounded-full text-xs font-bold transition-all ${
                   rentalType === 'driver'
-                    ? 'bg-[#0e0c1f] text-white shadow-sm'
+                    ? 'bg-[#12211d] text-white shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -101,7 +101,7 @@ export default function BookingWidget({
               onClick={() => setSelectedVehicleType('car')}
               className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all border ${
                 selectedVehicleType === 'car'
-                  ? 'bg-purple-50 text-purple-700 border-purple-200 shadow-sm'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 shadow-sm'
                   : 'bg-white text-slate-500 border-transparent hover:border-slate-200 hover:text-slate-800'
               }`}
             >
@@ -114,7 +114,7 @@ export default function BookingWidget({
               onClick={() => setSelectedVehicleType('motor')}
               className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all border ${
                 selectedVehicleType === 'motor'
-                  ? 'bg-purple-50 text-purple-700 border-purple-200 shadow-sm'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 shadow-sm'
                   : 'bg-white text-slate-500 border-transparent hover:border-slate-200 hover:text-slate-800'
               }`}
             >
@@ -131,12 +131,12 @@ export default function BookingWidget({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-center">
             
             {/* Rental city */}
-            <div className="bg-slate-50/70 hover:bg-slate-50 border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 transition group focus-within:ring-2 focus-within:ring-purple-500/20 focus-within:border-purple-300">
-              <label htmlFor={`${uid}-city`} className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+            <div className="bg-slate-50/70 hover:bg-slate-50 border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 transition group focus-within:ring-2 focus-within:ring-emerald-500/20 focus-within:border-emerald-300">
+              <label htmlFor={`${uid}-city`} className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
                 KOTA RENTAL
               </label>
               <div className="relative flex items-center">
-                <MapPin className="w-4 h-4 text-purple-600 mr-2 flex-shrink-0" />
+                <MapPin className="w-4 h-4 text-emerald-600 mr-2 flex-shrink-0" />
                 <select
                   id={`${uid}-city`}
                   value={cityId}
@@ -149,17 +149,17 @@ export default function BookingWidget({
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-0 pointer-events-none" />
+                <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-0 pointer-events-none" />
               </div>
             </div>
 
             {/* Input 2: Tanggal & Jam Ambil */}
-            <div className="bg-slate-50/70 hover:bg-slate-50 border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 transition group focus-within:ring-2 focus-within:ring-purple-500/20 focus-within:border-purple-300">
-              <label htmlFor={`${uid}-pickup`} className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+            <div className="bg-slate-50/70 hover:bg-slate-50 border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 transition group focus-within:ring-2 focus-within:ring-emerald-500/20 focus-within:border-emerald-300">
+              <label htmlFor={`${uid}-pickup`} className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
                 TANGGAL & JAM AMBIL (WIB)
               </label>
               <div className="flex items-center">
-                <Calendar className="w-4 h-4 text-purple-600 mr-2 flex-shrink-0" />
+                <Calendar className="w-4 h-4 text-emerald-600 mr-2 flex-shrink-0" />
                 <input
                   id={`${uid}-pickup`}
                   type="datetime-local"
@@ -176,12 +176,12 @@ export default function BookingWidget({
             </div>
 
             {/* Input 3: Tanggal & Jam Kembali */}
-            <div className="bg-slate-50/70 hover:bg-slate-50 border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 transition group focus-within:ring-2 focus-within:ring-purple-500/20 focus-within:border-purple-300">
-              <label htmlFor={`${uid}-return`} className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+            <div className="bg-slate-50/70 hover:bg-slate-50 border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 transition group focus-within:ring-2 focus-within:ring-emerald-500/20 focus-within:border-emerald-300">
+              <label htmlFor={`${uid}-return`} className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
                 TANGGAL & JAM KEMBALI (WIB)
               </label>
               <div className="flex items-center">
-                <Calendar className="w-4 h-4 text-purple-600 mr-2 flex-shrink-0" />
+                <Calendar className="w-4 h-4 text-emerald-600 mr-2 flex-shrink-0" />
                 <input
                   id={`${uid}-return`}
                   type="datetime-local"
@@ -201,7 +201,7 @@ export default function BookingWidget({
             <div>
               <button
                 type="submit"
-                className="w-full bg-gradient-to-r from-[#6320ee] to-[#5113d9] hover:from-[#571ad6] hover:to-[#450ec2] active:scale-[0.98] text-white font-bold text-xs sm:text-sm py-4 px-4 rounded-2xl flex items-center justify-center gap-2 shadow-lg shadow-purple-600/25 transition duration-200"
+                className="w-full bg-gradient-to-r from-[#1e5a4a] to-[#173c35] hover:from-[#20564b] hover:to-[#122e28] active:scale-[0.98] text-white font-bold text-xs sm:text-sm py-4 px-4 rounded-2xl flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/25 transition duration-200"
               >
                 <Search className="w-4 h-4" />
                 <span>Cari Kendaraan Tersedia</span>
@@ -232,7 +232,7 @@ export default function BookingWidget({
             </div>
           </div>
 
-          <div className="text-slate-400 text-[11px] sm:text-right">
+          <div className="text-slate-500 text-[11px] sm:text-right">
             Tersedia pilihan durasi sewa harian hingga bulanan.
           </div>
         </div>

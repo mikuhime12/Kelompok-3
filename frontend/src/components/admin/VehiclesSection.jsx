@@ -61,7 +61,7 @@ export default function VehiclesSection({ permissions, locations }) {
       <div className="space-y-4">
         <div className={`${cardCls} p-4 flex flex-col lg:flex-row gap-3`}>
           <label className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input value={query} onChange={(e) => setQuery(e.target.value)}
               placeholder="Cari nama atau kategori mobil…" className={`${inputCls} pl-9`} aria-label="Cari kendaraan" />
           </label>
@@ -72,7 +72,7 @@ export default function VehiclesSection({ permissions, locations }) {
           </select>
           <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 px-1">
             <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)}
-              className="w-4 h-4 accent-purple-600" />
+              className="w-4 h-4 accent-emerald-600" />
             Tampilkan nonaktif
           </label>
           {canManage && !editing && (
@@ -126,7 +126,7 @@ export default function VehiclesSection({ permissions, locations }) {
                   </span>
                   {v.badge && (
                     <span className="absolute top-3 right-3">
-                      <Badge cls="bg-white/90 text-purple-700 border-purple-200">{v.badge}</Badge>
+                      <Badge cls="bg-white/90 text-emerald-700 border-emerald-200">{v.badge}</Badge>
                     </span>
                   )}
                 </div>
@@ -137,14 +137,14 @@ export default function VehiclesSection({ permissions, locations }) {
                       <p className="text-xs text-slate-500">{v.category}{v.year ? ` · ${v.year}` : ''}</p>
                     </div>
                     <p className="text-right flex-shrink-0">
-                      <span className="block font-extrabold text-purple-700">{formatRupiah(v.price)}</span>
-                      <span className="text-[10px] text-slate-400">{v.priceUnit}</span>
+                      <span className="block font-extrabold text-emerald-700">{formatRupiah(v.price)}</span>
+                      <span className="text-[10px] text-slate-500">{v.priceUnit}</span>
                     </p>
                   </div>
                   <p className="text-xs text-slate-500">
                     Stok {stock} unit · {v.seats || '-'} kursi · {v.transmission || '-'} · {v.fuel || '-'}
                   </p>
-                  <p className="text-[11px] text-slate-400 truncate">
+                  <p className="text-[11px] text-slate-500 truncate">
                     {v.stocks.length
                       ? v.stocks.map((s) => `${s.locationId}: ${s.stock}`).join(' · ')
                       : 'Belum ada stok di hub mana pun'}

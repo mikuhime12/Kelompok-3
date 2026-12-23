@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Navbar from './components/Navbar';
 import LoginScreen from './components/LoginScreen';
 import Hero from './components/Hero';
@@ -13,6 +13,7 @@ import OrderLookupModal from './components/OrderLookupModal';
 import ChangePasswordModal from './components/ChangePasswordModal';
 import { HUBS } from './data/hubsData';
 import { apiFetch, apiJson } from './lib/api';
+import { onSessionExpired } from './lib/authEvents';
 import { defaultRange } from './lib/datetime';
 import { useApi, useDebounced } from './hooks/useApi';
 import { isAdminRoute as isAdminPath, isKnownRoute, stripBase, withBase } from './lib/routing';
@@ -47,8 +48,12 @@ export default function App() {
     new URLSearchParams(window.location.search).get('resetToken') ? 'reset' : null,
   );
   const [isDarkMode, setIsDarkMode] = useState(() => {
-    const savedTheme = localStorage.getItem('rent-go-theme');
-    if (savedTheme) return savedTheme === 'dark';
+    try {
+      const savedTheme = localStorage.getItem('rent-go-theme');
+      if (savedTheme) return savedTheme === 'dark';
+    } catch {
+      // penyimpanan browser tidak tersedia (mode privat dsb.)
+    }
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
   });
   const [searchQuery, setSearchQuery] = useState('');
@@ -89,7 +94,11 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDarkMode);
     document.documentElement.style.colorScheme = isDarkMode ? 'dark' : 'light';
-    localStorage.setItem('rent-go-theme', isDarkMode ? 'dark' : 'light');
+    try {
+      localStorage.setItem('rent-go-theme', isDarkMode ? 'dark' : 'light');
+    } catch {
+      // tema tetap berlaku untuk sesi ini walau tidak tersimpan
+    }
   }, [isDarkMode]);
 
   const toggleDarkMode = () => setIsDarkMode((currentMode) => !currentMode);
@@ -129,12 +138,24 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     apiFetch('/api/me')
-      .then(async (response) => (response.ok ? response.json() : null))
+      .then(async (response) => {
+        if (response.ok) return response.json();
+        // 401 = memang belum login (normal, tanpa peringatan).
+        // Status lain = server bermasalah, beri tahu pengguna.
+        if (response.status !== 401 && !cancelled) {
+          setAuthNotice('Server sedang bermasalah; status login belum dapat diperiksa.');
+        }
+        return null;
+      })
       .then((data) => {
         if (!cancelled) setUser(data?.user ?? null);
       })
       .catch(() => {
-        if (!cancelled) setUser(null);
+        // Backend mati/CORS/timeout berbeda dari belum login.
+        if (!cancelled) {
+          setUser(null);
+          setAuthNotice('Tidak dapat terhubung ke server; status login belum dapat diperiksa.');
+        }
       })
       .finally(() => {
         if (!cancelled) setAuthLoading(false);
@@ -144,11 +165,27 @@ export default function App() {
     };
   }, []);
 
+  // Sesi kedaluwarsa di tengah pemakaian (401 global dari api.js):
+  // bersihkan user sekali dan arahkan login lagi.
+  const userRef = useRef(null);
+  useEffect(() => { userRef.current = user; }, [user]);
+  useEffect(() => onSessionExpired(() => {
+    if (!userRef.current) return;
+    setUser(null);
+    setIsHistoryOpen(false);
+    setAuthNotice('Sesi Anda telah berakhir. Silakan login lagi.');
+    setAuthMode('login');
+  }), []);
+
   const handleLogout = async () => {
     try {
-      await apiFetch('/api/logout', { method: 'POST' });
+      const response = await apiFetch('/api/logout', { method: 'POST' });
+      // 401 berarti sesi memang sudah berakhir: UI boleh dibersihkan.
+      if (!response.ok && response.status !== 401) throw new Error('logout gagal');
     } catch {
-      // Clear the local UI even if the API is temporarily unreachable.
+      // Jangan pura-pura keluar: sesi server mungkin masih aktif.
+      setAuthNotice('Gagal keluar karena server tidak terjangkau. Anda masih login; coba lagi.');
+      return;
     }
     setUser(null);
     setIsHistoryOpen(false);
@@ -156,7 +193,7 @@ export default function App() {
 
   // Semua filter dikirim ke GET /api/vehicles; stok & ketersediaan dicek server per kota dan tanggal.
   const vehiclesPath = useMemo(() => {
-    const params = new URLSearchParams({ limit: '100' });
+    const params = new URLSearchParams({ limit: '24' });
     if (cityId) params.set('cityId', cityId);
     if (activeCategory === 'Mobil') {
       params.set('type', 'car');
@@ -259,9 +296,9 @@ export default function App() {
 
   if (!isKnownRoute(route)) {
     return (
-      <main className="min-h-screen bg-[#faf9fe] text-slate-800 font-sans grid place-items-center p-6">
+      <main className="min-h-screen bg-[#f4f5ef] text-slate-800 font-sans grid place-items-center p-6">
         <div className="max-w-md text-center space-y-4">
-          <p className="text-5xl font-extrabold text-[#173c35]">404</p>
+          <p className="text-5xl font-extrabold text-[#173c35] dark:text-[#d5f36a]">404</p>
           <h1 className="text-xl font-extrabold text-slate-900">Halaman tidak ditemukan</h1>
           <p className="text-sm text-slate-500">
             Alamat <span className="font-mono break-all">{route}</span> tidak ada di Rent-Go.
@@ -301,7 +338,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#faf9fe] text-slate-800 font-sans selection:bg-purple-100 selection:text-purple-900 flex flex-col">
+    <div className="min-h-screen bg-[#f4f5ef] text-slate-800 font-sans selection:bg-emerald-100 selection:text-emerald-900 flex flex-col">
       {/* Top Navigation */}
       <Navbar 
         onSelectCategory={handleSelectNavCategory}
@@ -311,6 +348,7 @@ export default function App() {
         onOpenAdmin={() => navigateTo('/admin')}
         onOpenLookup={() => setIsLookupOpen(true)}
         onOpenChangePassword={() => setChangePasswordOpen(true)}
+        authLoading={authLoading}
         isAdmin={canOpenAdmin}
         isLoggedIn={isLoggedIn}
         historyCount={history.data?.length ?? 0}

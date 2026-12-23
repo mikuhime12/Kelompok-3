@@ -1,21 +1,21 @@
 
-// Gaya bersama halaman admin — mengikuti UI kit Kelompok-3:
-// latar #faf9fe, ungu (purple-600/700), gelap #0e0c1f, sudut membulat besar,
+// Gaya bersama halaman admin — token UI kit Rent-Go (satu sistem warna):
+// brand hijau #173c35 + aksen lime #d5f36a, latar #f4f5ef, sudut membulat besar,
 // font Plus Jakarta Sans (dari index.css).
 export const inputCls =
   'w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 ' +
-  'focus:outline-none focus:ring-2 focus:ring-purple-400/40 focus:border-purple-300';
+  'focus:outline-none focus:ring-2 focus:ring-emerald-400/40 focus:border-emerald-300';
 export const labelCls =
-  'text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1';
+  'text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1';
 export const cardCls =
-  'bg-white border border-purple-100/80 rounded-3xl shadow-sm shadow-purple-950/5';
+  'bg-white border border-emerald-100/80 rounded-3xl shadow-sm shadow-emerald-950/5';
 export const primaryBtnCls =
-  'inline-flex items-center gap-1.5 bg-gradient-to-r from-[#6320ee] to-[#5113d9] hover:from-[#571ad6] ' +
-  'hover:to-[#450ec2] text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-md shadow-purple-600/20 ' +
+  'inline-flex items-center gap-1.5 bg-gradient-to-r from-[#1e5a4a] to-[#173c35] hover:from-[#20564b] ' +
+  'hover:to-[#122e28] text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-md shadow-emerald-600/20 ' +
   'transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed';
 export const ghostBtnCls =
   'inline-flex items-center gap-1.5 bg-white border border-slate-200 text-slate-700 text-xs font-bold ' +
-  'px-3.5 py-2.5 rounded-xl hover:border-purple-300 hover:text-purple-700 transition disabled:opacity-50';
+  'px-3.5 py-2.5 rounded-xl hover:border-emerald-300 hover:text-emerald-700 transition disabled:opacity-50';
 
 export const ROLE_META = {
   admin: { label: 'Admin', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },

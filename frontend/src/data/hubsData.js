@@ -19,7 +19,7 @@ export const HUBS = [
     icon: 'palmtree',
     latitude: -8.6705,
     longitude: 115.2126,
-    color: 'purple'
+    color: 'emerald'
   },
   {
     id: 'sub',
@@ -52,6 +52,6 @@ export const HUBS = [
     icon: 'train',
     latitude: -6.9175,
     longitude: 107.6191,
-    color: 'purple'
+    color: 'emerald'
   }
 ];
