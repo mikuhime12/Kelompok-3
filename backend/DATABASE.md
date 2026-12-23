@@ -54,4 +54,4 @@ erDiagram
 - `vehicles.rating` dan `trips` adalah angka tersimpan tanpa tabel sumber. Bila ingin rating nyata, tambahkan tabel `reviews` (1 booking : 0..1 review).
 - `bookings.customer_name/customer_phone` sengaja menyalin data (snapshot) karena booking tamu tidak punya akun.
 - `vehicles.category` dan `type` sebagian tumpang tindih; `category` dipakai sebagai label tampilan dan pencarian.
-- Belum ada tabel pembayaran; tambahkan `payments` (1 booking : N payment) saat fitur pembayaran dibuat.
+- Tabel `payments` (1 booking : N audit pembayaran) ditambahkan migrasi `1801000000000` beserta expiry booking pending, status `expired`, dan kolom uang `bigint`; lihat `docs/PEMBAYARAN-DAN-EXPIRY.md`.

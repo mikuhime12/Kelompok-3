@@ -31,7 +31,9 @@ export function reportRowValues(row, index) {
     row.discount,
     row.total,
     statusMeta(row.status).label,
-    PAYMENT_LABEL[row.payment_status] ?? row.payment_status,
+    row.payment_status === 'paid' && row.payment_verified === false
+      ? 'Lunas (belum terverifikasi)'
+      : (PAYMENT_LABEL[row.payment_status] ?? row.payment_status),
     row.payment_method || '-',
   ];
 }
@@ -162,9 +164,15 @@ export function buildTransactionsXlsx(report) {
     [],
     ['Ringkasan'],
     ['Total transaksi', report.summary.transactions],
-    ['Pendapatan (selain dibatalkan)', report.summary.revenue],
-    ['Sudah dibayar (lunas)', report.summary.paid],
+    ['Pendapatan (selain batal/ditolak/kedaluwarsa)', report.summary.revenue],
+    ['Sudah dibayar (lunas terverifikasi)', report.summary.paid],
+    ['Lunas lama belum terverifikasi (tidak dihitung pendapatan)', report.summary.legacyUnverified ?? 0],
+    ['Dikembalikan (refund)', report.summary.refunded ?? 0],
     ['Belum dibayar', report.summary.unpaid],
+    ['Baris diekspor', report.rows.length],
+    ...(report.meta?.truncated
+      ? [['PERINGATAN', `Laporan terpotong: baru ${report.rows.length} dari ${report.meta.total} baris.`]]
+      : []),
     ['Dibuat pada', formatDateTime(report.generatedAt)],
   ];
   return zipStore([
@@ -248,10 +256,10 @@ export function printTransactionsReport(report) {
   tr:nth-child(even) td { background: #faf9fe; }
 </style></head><body>
 <h1>Laporan Transaksi Rent-Go</h1>
-<p class="sub">Dibuat ${escapeXml(formatDateTime(report.generatedAt))} · ${report.summary.transactions} transaksi</p>
+<p class="sub">Dibuat ${escapeXml(formatDateTime(report.generatedAt))} · ${report.summary.transactions} transaksi${report.meta?.truncated ? ` · <b>TERPOTONG: ${report.rows.length} dari ${report.meta.total} baris</b>` : ''}</p>
 <div class="summary">
   <div>Pendapatan<b>${escapeXml(formatRupiah(report.summary.revenue))}</b></div>
-  <div>Sudah Dibayar<b>${escapeXml(formatRupiah(report.summary.paid))}</b></div>
+  <div>Lunas Terverifikasi<b>${escapeXml(formatRupiah(report.summary.paid))}</b></div>
   <div>Belum Dibayar<b>${escapeXml(formatRupiah(report.summary.unpaid))}</b></div>
 </div>
 <table><thead><tr>${head}</tr></thead><tbody>${body || '<tr><td colspan="18">Tidak ada transaksi.</td></tr>'}</tbody></table>

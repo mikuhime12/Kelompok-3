@@ -1,5 +1,5 @@
 # ============================================================================
-# Rent-Go — Test otomatis SEMUA endpoint backend (termasuk auth #28/#46)
+# Rent-Go — Test otomatis SEMUA endpoint backend (auth #28/#46, pembayaran/expiry #47)
 # ----------------------------------------------------------------------------
 # Cara menjalankan (dari atas ke bawah / run-all, urutan sudah aman):
 #
@@ -335,6 +335,8 @@ Idempotency-Key: test-api-{{$guid}}
     const data = response.parsedBody.data;
     if (data.status !== "pending_confirmation") throw new Error("status bukan pending_confirmation");
     if (!data.accessToken || data.accessToken.length !== 64) throw new Error("accessToken tidak valid");
+    if (!data.pendingExpiresAt) throw new Error("pendingExpiresAt tidak ada (expiry pending #47)");
+    if (data.paymentStatus !== "unpaid") throw new Error("paymentStatus awal bukan unpaid");
   });
   exports.bookingId = response.parsedBody.data.id;
   exports.bookingToken = response.parsedBody.data.accessToken;
@@ -591,13 +593,19 @@ Content-Type: application/json
 
 {
   "paymentStatus": "paid",
-  "paymentMethod": "transfer"
+  "paymentMethod": "Transfer Bank",
+  "reference": "API-TEST-{{$guid}}"
 }
 {{
   test("payment paid", () => {
     if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode);
     if (response.parsedBody.data.payment_status !== "paid") throw new Error("payment_status bukan paid");
-    if (response.parsedBody.data.payment_method !== "transfer") throw new Error("payment_method beda");
+    if (response.parsedBody.data.payment_method !== "Transfer Bank") throw new Error("payment_method beda");
+    if (response.parsedBody.data.payment_verified !== true) throw new Error("payment_verified bukan true");
+    const audit = response.parsedBody.data.payment;
+    if (!audit || audit.entry_type !== "payment" || !audit.reference || !audit.paid_at || !audit.recorded_by) {
+      throw new Error("audit pembayaran tidak lengkap: " + JSON.stringify(audit));
+    }
   });
 }}
 
@@ -623,6 +631,9 @@ GET {{baseUrl}}/api/admin/reports/transactions?q={{bookingId}}
     const data = response.parsedBody.data;
     if (!data.rows.some((b) => b.id === bookingId)) throw new Error("booking test tidak ada di laporan");
     if (!(data.summary.transactions >= 1)) throw new Error("summary.transactions tidak masuk akal");
+    if (!data.meta || data.meta.total !== data.summary.transactions) throw new Error("meta laporan tidak konsisten");
+    if (data.meta.truncated !== false) throw new Error("laporan 1 booking tidak boleh truncated");
+    if (!(data.summary.paid >= 1)) throw new Error("summary.paid tidak menghitung pembayaran terverifikasi");
   });
 }}
 
@@ -638,6 +649,38 @@ X-Booking-Token: {{bookingToken}}
   test("cancel booking 200 status cancelled", () => {
     if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode + " " + JSON.stringify(response.parsedBody));
     if (response.parsedBody.data.status !== "cancelled") throw new Error("status bukan cancelled");
+  });
+}}
+
+### 35a. Tandai lunas booking cancelled harus ditolak — PATCH /api/admin/bookings/:id/payment (409)
+PATCH {{baseUrl}}/api/admin/bookings/{{bookingId}}/payment
+Content-Type: application/json
+
+{
+  "paymentStatus": "paid",
+  "paymentMethod": "Tunai"
+}
+{{
+  test("paid pada cancelled 409", () => {
+    if (response.statusCode !== 409) throw new Error("HTTP " + response.statusCode + ", harusnya 409");
+    if (response.parsedBody.error.code !== "INVALID_PAYMENT_TRANSITION") throw new Error("kode error beda");
+  });
+}}
+
+### 35b. Refund booking batal yang sudah lunas — PATCH /api/admin/bookings/:id/payment
+PATCH {{baseUrl}}/api/admin/bookings/{{bookingId}}/payment
+Content-Type: application/json
+
+{
+  "paymentStatus": "refunded",
+  "paymentMethod": "Transfer Bank",
+  "reference": "API-TEST-REFUND-{{$guid}}"
+}
+{{
+  test("refund 200 + audit refund", () => {
+    if (response.statusCode !== 200) throw new Error("HTTP " + response.statusCode + " " + JSON.stringify(response.parsedBody));
+    if (response.parsedBody.data.payment_status !== "refunded") throw new Error("payment_status bukan refunded");
+    if (response.parsedBody.data.payment.entry_type !== "refund") throw new Error("audit bukan refund");
   });
 }}
 

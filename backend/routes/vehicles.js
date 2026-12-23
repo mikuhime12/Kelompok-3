@@ -2,7 +2,7 @@ import { Router } from "express";
 import pool from "../db.js";
 import { notFound, sendData, sendList, validationError } from "../lib/http.js";
 import { toWib, vehicleToApi } from "../lib/mappers.js";
-import { ACTIVE_STATUSES_SQL } from "../lib/bookingStatus.js";
+import { activeBookingSql } from "../lib/bookingStatus.js";
 import {
   RENTAL_TYPES,
   SLUG_RE,
@@ -115,7 +115,7 @@ router.get("/", async (req, res) => {
         SELECT COUNT(*) FROM bookings bk
          WHERE bk.vehicle_id = vl.vehicle_id
            AND bk.location_id = vl.location_id
-           AND bk.status IN (${ACTIVE_STATUSES_SQL})
+           AND ${activeBookingSql('bk')}
            AND bk.pickup_at < ${ret}
            AND bk.return_at > ${pick})`);
     }

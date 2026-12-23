@@ -2,13 +2,24 @@ import { useState } from 'react';
 import { Eye, FileSpreadsheet, FileText, Loader2, Search, X } from 'lucide-react';
 import { apiJson } from '../../lib/api';
 import { useApi, useDebounced } from '../../hooks/useApi';
-import { ADMIN_TRANSITIONS, statusMeta } from '../../lib/bookingStatus';
+import { ADMIN_TRANSITIONS, paymentTransitions, statusMeta } from '../../lib/bookingStatus';
 import { formatDateTime, formatRupiah } from '../../lib/datetime';
 import { downloadTransactionsExcel, printTransactionsReport } from '../../lib/exportReport';
-import { cardCls, ghostBtnCls, inputCls, labelCls, paymentMeta, primaryBtnCls } from './shared';
+import { cardCls, ghostBtnCls, inputCls, labelCls, paymentLabel, paymentMeta, primaryBtnCls } from './shared';
 import { Badge, Pager, State } from './ui';
 
-const PAYMENT_METHODS = ['', 'Transfer Bank', 'QRIS', 'E-Wallet', 'Kartu Kredit', 'Tunai'];
+const PAYMENT_METHODS = ['Transfer Bank', 'QRIS', 'E-Wallet', 'Kartu Kredit', 'Tunai'];
+const PAYMENT_ACTION_LABEL = {
+  paid: 'Catat lunas',
+  refunded: 'Catat refund',
+  unpaid: 'Batalkan pencatatan lunas (koreksi)',
+};
+const ENTRY_LABEL = {
+  payment: 'Pembayaran',
+  refund: 'Refund',
+  reversal: 'Pembalikan',
+  legacy_unverified: 'Lunas lama belum terverifikasi',
+};
 
 function DetailRow({ label, value }) {
   return (
@@ -23,7 +34,11 @@ function TransactionDetail({ transactionId, canManage, onClose, onChanged }) {
   const { data, loading, error, reload } = useApi(`/api/admin/bookings/${transactionId}`);
   const [busy, setBusy] = useState('');
   const [actionError, setActionError] = useState(null);
-  const [method, setMethod] = useState(null); // null = ikuti data server
+  const [payTarget, setPayTarget] = useState('');
+  const [method, setMethod] = useState('Transfer Bank');
+  const [reference, setReference] = useState('');
+  const [paidAt, setPaidAt] = useState('');
+  const [note, setNote] = useState('');
 
   const act = async (kind, body) => {
     setBusy(kind);
@@ -69,7 +84,7 @@ function TransactionDetail({ transactionId, canManage, onClose, onChanged }) {
             <div className="space-y-4">
               <div className="flex gap-1.5">
                 <Badge cls={statusMeta(data.status).cls}>{statusMeta(data.status).label}</Badge>
-                <Badge cls={paymentMeta(data.payment_status).cls}>{paymentMeta(data.payment_status).label}</Badge>
+                <Badge cls={paymentMeta(data.payment_status).cls}>{paymentLabel(data)}</Badge>
               </div>
               <dl>
                 <DetailRow label="Pelanggan" value={`${data.customer_name} · ${data.customer_phone}`} />
@@ -87,6 +102,11 @@ function TransactionDetail({ transactionId, canManage, onClose, onChanged }) {
                   <dd className="font-extrabold text-purple-700">{formatRupiah(data.total)}</dd>
                 </div>
                 <DetailRow label="Metode pembayaran" value={data.payment_method || '-'} />
+                {data.payment_reference && <DetailRow label="Referensi pembayaran" value={data.payment_reference} />}
+                {data.paid_at && <DetailRow label="Dibayar pada" value={formatDateTime(data.paid_at)} />}
+                {data.status === 'pending_confirmation' && data.pending_expires_at && (
+                  <DetailRow label="Batas konfirmasi/pembayaran" value={formatDateTime(data.pending_expires_at)} />
+                )}
                 <DetailRow label="Dipesan pada" value={formatDateTime(data.created_at)} />
                 {data.cancel_reason && <DetailRow label="Alasan batal/tolak" value={data.cancel_reason} />}
               </dl>
@@ -105,44 +125,108 @@ function TransactionDetail({ transactionId, canManage, onClose, onChanged }) {
                       </select>
                     </div>
                   )}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="detail-payment" className={labelCls}>Status pembayaran</label>
-                      <select id="detail-payment" value={data.payment_status} disabled={busy === 'payment'}
-                        onChange={(e) => act('payment', {
-                          paymentStatus: e.target.value,
-                          paymentMethod: method ?? data.payment_method ?? '',
+                  {paymentTransitions(data).length > 0 ? (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="detail-payment" className={labelCls}>Tindakan pembayaran</label>
+                          <select id="detail-payment" value={payTarget} disabled={busy === 'payment'}
+                            onChange={(e) => setPayTarget(e.target.value)} className={inputCls}>
+                            <option value="">Pilih tindakan…</option>
+                            {paymentTransitions(data).map((t) => (
+                              <option key={t} value={t}>
+                                {t === 'paid' && data.payment_status === 'paid'
+                                  ? 'Verifikasi ulang pembayaran lama'
+                                  : PAYMENT_ACTION_LABEL[t]}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label htmlFor="detail-method" className={labelCls}>Metode pembayaran</label>
+                          <select id="detail-method" value={method} disabled={busy === 'payment' || payTarget === 'unpaid'}
+                            onChange={(e) => setMethod(e.target.value)} className={inputCls}>
+                            {PAYMENT_METHODS.map((m) => (
+                              <option key={m} value={m}>{m}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                      {payTarget && payTarget !== 'unpaid' && (
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label htmlFor="detail-reference" className={labelCls}>
+                              Referensi{method === 'Tunai' ? ' (opsional)' : ' (wajib)'}
+                            </label>
+                            <input id="detail-reference" value={reference} maxLength={100}
+                              onChange={(e) => setReference(e.target.value)}
+                              placeholder="No. transaksi / transfer" className={inputCls} />
+                          </div>
+                          <div>
+                            <label htmlFor="detail-paid-at" className={labelCls}>Waktu bayar (opsional)</label>
+                            <input id="detail-paid-at" type="datetime-local" value={paidAt}
+                              onChange={(e) => setPaidAt(e.target.value)} className={inputCls} />
+                          </div>
+                        </div>
+                      )}
+                      {payTarget === 'unpaid' && (
+                        <div>
+                          <label htmlFor="detail-note" className={labelCls}>Alasan pembalikan (wajib)</label>
+                          <input id="detail-note" value={note} maxLength={500}
+                            onChange={(e) => setNote(e.target.value)}
+                            placeholder="Mis. salah catat, bukti tidak cocok" className={inputCls} />
+                        </div>
+                      )}
+                      <p className="text-[11px] text-slate-400">
+                        Jumlah tercatat {formatRupiah(data.total)} (lunas penuh) beserta pelaku admin
+                        di riwayat pembayaran. Booking belum lunas tidak bisa ongoing/selesai.
+                      </p>
+                      <button type="button" disabled={!payTarget || busy === 'payment'}
+                        onClick={() => act('payment', {
+                          paymentStatus: payTarget,
+                          paymentMethod: method,
+                          amount: data.total,
+                          reference: reference.trim() || undefined,
+                          paidAt: paidAt ? new Date(paidAt).toISOString() : undefined,
+                          note: note.trim() || undefined,
                         })}
-                        className={inputCls}>
-                        <option value="unpaid">Belum Dibayar</option>
-                        <option value="paid">Lunas</option>
-                        <option value="refunded">Dikembalikan</option>
-                      </select>
+                        className={primaryBtnCls}>
+                        Simpan pembayaran
+                      </button>
                     </div>
-                    <div>
-                      <label htmlFor="detail-method" className={labelCls}>Metode pembayaran</label>
-                      <select id="detail-method" value={method ?? data.payment_method ?? ''}
-                        disabled={busy === 'payment'}
-                        onChange={(e) => {
-                          setMethod(e.target.value);
-                          act('payment', { paymentStatus: data.payment_status, paymentMethod: e.target.value });
-                        }}
-                        className={inputCls}>
-                        {PAYMENT_METHODS.map((m) => (
-                          <option key={m} value={m}>{m || 'Belum dipilih'}</option>
-                        ))}
-                        {data.payment_method && !PAYMENT_METHODS.includes(data.payment_method) && (
-                          <option value={data.payment_method}>{data.payment_method}</option>
-                        )}
-                      </select>
-                    </div>
-                  </div>
+                  ) : (
+                    <p className="text-xs text-slate-500">
+                      Tidak ada tindakan pembayaran yang sah untuk status ini.
+                    </p>
+                  )}
                   {busy && (
                     <p role="status" className="text-xs text-slate-500 flex items-center gap-1.5">
                       <Loader2 className="w-3.5 h-3.5 animate-spin" /> Menyimpan…
                     </p>
                   )}
                   {actionError && <p role="alert" className="text-xs font-semibold text-red-600">{actionError.message}</p>}
+                </div>
+              )}
+
+              {(data.payments ?? []).length > 0 && (
+                <div>
+                  <h4 className="text-xs font-extrabold text-slate-900 mb-2">Riwayat Pembayaran (audit)</h4>
+                  <ul className="space-y-2">
+                    {data.payments.map((pay) => (
+                      <li key={pay.id} className="rounded-xl border border-slate-100 bg-white px-3 py-2 text-xs">
+                        <span className="font-bold text-slate-800">{ENTRY_LABEL[pay.entry_type] ?? pay.entry_type}</span>
+                        {' · '}{formatRupiah(pay.amount)}
+                        {pay.method && <> · {pay.method}</>}
+                        {pay.reference && <> · ref {pay.reference}</>}
+                        <span className="block text-slate-500">
+                          {pay.paid_at ? `Dibayar ${formatDateTime(pay.paid_at)} · ` : 'Waktu bayar tidak diketahui · '}
+                          dicatat {formatDateTime(pay.created_at)}
+                          {pay.recorded_by_label && <> oleh {pay.recorded_by_label}</>}
+                        </span>
+                        {pay.note && <span className="block text-slate-500">{pay.note}</span>}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
             </div>
@@ -187,9 +271,24 @@ export default function TransactionsSection({ permissions }) {
     setExporting(kind);
     setExportError(null);
     try {
-      const body = await apiJson(`/api/admin/reports/transactions?${filterParams().toString()}`);
-      if (kind === 'excel') downloadTransactionsExcel(body.data);
-      else if (!printTransactionsReport(body.data)) {
+      // Laporan berpaginasi: ambil semua halaman agar ekspor tidak
+      // terpotong diam-diam; berhenti dengan peringatan bila terlalu besar.
+      const params = filterParams();
+      params.set('limit', '1000');
+      let report = null;
+      for (let page = 1; page <= 100; page += 1) {
+        params.set('page', String(page));
+        const body = await apiJson(`/api/admin/reports/transactions?${params.toString()}`);
+        if (!report) report = body.data;
+        else report.rows.push(...body.data.rows);
+        report.meta = body.data.meta;
+        if (!body.data.meta?.truncated) break;
+        if (page === 100) {
+          throw new Error('Laporan lebih dari 100.000 baris; persempit filter tanggal/status lalu ekspor lagi.');
+        }
+      }
+      if (kind === 'excel') downloadTransactionsExcel(report);
+      else if (!printTransactionsReport(report)) {
         setExportError(new Error('Jendela cetak diblokir browser. Izinkan pop-up untuk situs ini lalu coba lagi.'));
       }
     } catch (err) {
@@ -246,7 +345,7 @@ export default function TransactionsSection({ permissions }) {
         </div>
         {exportError && <p role="alert" className="text-xs font-semibold text-red-600">{exportError.message}</p>}
         <p className="text-[11px] text-slate-400">
-          Ekspor Excel (.xlsx) dan cetak/PDF memakai filter yang sedang aktif.
+          Ekspor Excel (.xlsx) dan cetak/PDF memakai filter yang sedang aktif dan mengambil seluruh halaman laporan.
         </p>
       </div>
 
@@ -277,7 +376,7 @@ export default function TransactionsSection({ permissions }) {
                     <td className="px-3 py-3 text-right font-extrabold text-slate-900 whitespace-nowrap">{formatRupiah(b.total)}</td>
                     <td className="px-3 py-3"><Badge cls={statusMeta(b.status).cls}>{statusMeta(b.status).label}</Badge></td>
                     <td className="px-3 py-3">
-                      <Badge cls={paymentMeta(b.payment_status).cls}>{paymentMeta(b.payment_status).label}</Badge>
+                      <Badge cls={paymentMeta(b.payment_status).cls}>{paymentLabel(b)}</Badge>
                       {b.payment_method && <span className="block text-[11px] text-slate-400 mt-1">{b.payment_method}</span>}
                     </td>
                     <td className="px-5 py-3 text-right">

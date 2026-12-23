@@ -36,6 +36,11 @@ export const PAYMENT_META = {
   refunded: { label: 'Dikembalikan', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
 };
 export const paymentMeta = (status) => PAYMENT_META[status] ?? PAYMENT_META.unpaid;
+// Paid lama (migrasi 1798) tanpa bukti: tampil beda, tidak dihitung pendapatan.
+export const paymentLabel = (row) =>
+  row.payment_status === 'paid' && row.payment_verified === false
+    ? 'Lunas (belum terverifikasi)'
+    : paymentMeta(row.payment_status).label;
 
 export const initials = (name) =>
   (name || '?')

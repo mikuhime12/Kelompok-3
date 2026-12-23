@@ -4,7 +4,7 @@ import { apiJson } from '../../lib/api';
 import { useApi, useDebounced } from '../../hooks/useApi';
 import { statusMeta } from '../../lib/bookingStatus';
 import { formatDateTime, formatRupiah } from '../../lib/datetime';
-import { accountStatusMeta, cardCls, ghostBtnCls, initials, inputCls, paymentMeta, roleMeta } from './shared';
+import { accountStatusMeta, cardCls, ghostBtnCls, initials, inputCls, paymentLabel, paymentMeta, roleMeta } from './shared';
 import { Badge, Pager, State } from './ui';
 
 function UserDetail({ userId, canManage, currentUserId, onClose, onChanged }) {
@@ -110,7 +110,7 @@ function UserDetail({ userId, canManage, currentUserId, onClose, onChanged }) {
                       <span className="min-w-0 flex-1 truncate"><b>{b.vehicle_name}</b> · {b.location_city}</span>
                       <span className="font-bold text-slate-800 whitespace-nowrap">{formatRupiah(b.total)}</span>
                       <Badge cls={statusMeta(b.status).cls}>{statusMeta(b.status).label}</Badge>
-                      <Badge cls={paymentMeta(b.payment_status).cls}>{paymentMeta(b.payment_status).label}</Badge>
+                      <Badge cls={paymentMeta(b.payment_status).cls}>{paymentLabel(b)}</Badge>
                     </li>
                   ))}
                   {data.recentBookings.length === 0 && (

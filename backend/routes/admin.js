@@ -4,7 +4,16 @@ import { requireAuth, requirePermission } from "../middleware/auth.js";
 import { PERMISSIONS, PERMISSION_KEYS, ROLES, getRolePermissions } from "../lib/permissions.js";
 import { ApiError, notFound, sendData, validationError } from "../lib/http.js";
 import { SLUG_RE, VEHICLE_TYPES, str } from "../lib/validation.js";
-import { ACTIVE_STATUSES_SQL, BOOKING_TRANSITIONS, canTransition } from "../lib/bookingStatus.js";
+import { BOOKING_TRANSITIONS, activeBookingSql, canTransition } from "../lib/bookingStatus.js";
+import { expireStalePending, pendingExpiresAt } from "../lib/bookingExpiry.js";
+import {
+  PAYMENT_STATUSES,
+  checkBookingPaymentGate,
+  checkPaymentTransition,
+  legacyUnverifiedSql,
+  verifiedPaidSql,
+} from "../lib/paymentStatus.js";
+import { money } from "../lib/mappers.js";
 import { UUID_RE } from "../lib/validation.js";
 import { MAX_PHOTO_BYTES, PHOTO_TYPES, uploadVehiclePhoto } from "../lib/storage.js";
 
@@ -33,6 +42,7 @@ function requireAdminRole(req, res, next) {
 
 // GET /api/admin/dashboard
 router.get("/dashboard", ...requirePermission("dashboard.view"), async (_req, res) => {
+  await expireStalePending(pool); // lazy expiry sebelum statistik stok/pending
   const [counts, recent, monthly, byStatus, byPayment, activity] = await Promise.all([
     pool.query(`
       SELECT
@@ -41,8 +51,8 @@ router.get("/dashboard", ...requirePermission("dashboard.view"), async (_req, re
         COUNT(*)::int AS total_users,
         COUNT(*) FILTER (WHERE account_status = 'suspended')::int AS suspended_users,
         (SELECT COUNT(*)::int FROM bookings WHERE status = 'pending_confirmation') AS pending_bookings,
-        (SELECT COALESCE(SUM(total) FILTER (WHERE status <> 'cancelled'), 0)::int FROM bookings) AS total_revenue,
-        (SELECT COALESCE(SUM(total) FILTER (WHERE payment_status = 'paid'), 0)::int FROM bookings) AS paid_revenue,
+        (SELECT COALESCE(SUM(total) FILTER (WHERE status NOT IN ('cancelled', 'rejected', 'expired')), 0) FROM bookings) AS total_revenue,
+        (SELECT COALESCE(SUM(total) FILTER (WHERE payment_status = 'paid' AND payment_verified = TRUE AND status NOT IN ('cancelled', 'rejected', 'expired')), 0) FROM bookings) AS paid_revenue,
         (SELECT COUNT(*)::int FROM vehicles WHERE active = TRUE AND type IN ('car', 'luxury')) AS total_car_models,
         (SELECT COUNT(*)::int FROM bookings) AS total_bookings,
         (SELECT COUNT(*)::int FROM bookings WHERE status = 'ongoing') AS ongoing_bookings,
@@ -56,7 +66,7 @@ router.get("/dashboard", ...requirePermission("dashboard.view"), async (_req, re
                   SELECT COUNT(*) FROM bookings bk
                    WHERE bk.vehicle_id = vl.vehicle_id
                      AND bk.location_id = vl.location_id
-                     AND bk.status IN (${ACTIVE_STATUSES_SQL})
+                     AND ${activeBookingSql('bk')}
                      AND bk.pickup_at <= now() AND bk.return_at > now()
                ), 0)), 0)::int
            FROM vehicle_locations vl
@@ -79,7 +89,7 @@ router.get("/dashboard", ...requirePermission("dashboard.view"), async (_req, re
     pool.query(`
       SELECT to_char(m.month_start, 'YYYY-MM') AS month,
              COALESCE(b.booking_count, 0)::int AS bookings,
-             COALESCE(b.revenue, 0)::int AS revenue
+             COALESCE(b.revenue, 0) AS revenue
         FROM generate_series(
                date_trunc('month', now()) - interval '5 months',
                date_trunc('month', now()),
@@ -88,18 +98,20 @@ router.get("/dashboard", ...requirePermission("dashboard.view"), async (_req, re
         LEFT JOIN (
           SELECT date_trunc('month', created_at) AS month_start,
                  COUNT(*) AS booking_count,
-                 COALESCE(SUM(total) FILTER (WHERE status <> 'cancelled'), 0) AS revenue
+                 COALESCE(SUM(total) FILTER (WHERE status NOT IN ('cancelled', 'rejected', 'expired')), 0) AS revenue
             FROM bookings
            WHERE created_at >= date_trunc('month', now()) - interval '5 months'
            GROUP BY 1
         ) b ON b.month_start = m.month_start
        ORDER BY m.month_start`),
     pool.query(`
-      SELECT status, COUNT(*)::int AS total, COALESCE(SUM(total), 0)::int AS revenue
+      SELECT status, COUNT(*)::int AS total, COALESCE(SUM(total), 0) AS revenue
         FROM bookings GROUP BY status`),
     pool.query(`
-      SELECT payment_status, COUNT(*)::int AS total, COALESCE(SUM(total), 0)::int AS revenue
-        FROM bookings GROUP BY payment_status`),
+      SELECT payment_status, payment_verified, COUNT(*)::int AS total,
+             COALESCE(SUM(total) FILTER (
+               WHERE status NOT IN ('cancelled', 'rejected', 'expired')), 0) AS revenue
+        FROM bookings GROUP BY payment_status, payment_verified`),
     pool.query(`
       (SELECT 'booking' AS kind, b.id::text AS ref_id, b.created_at,
               b.customer_name AS title,
@@ -110,7 +122,7 @@ router.get("/dashboard", ...requirePermission("dashboard.view"), async (_req, re
         ORDER BY b.created_at DESC LIMIT 8)
       UNION ALL
       (SELECT 'user' AS kind, a.id::text AS ref_id, a.created_at,
-              a.nama AS title, a.email AS detail, a.role AS badge, NULL::int AS amount
+              a.nama AS title, a.email AS detail, a.role AS badge, NULL::bigint AS amount
          FROM "daftar_akun" a
         ORDER BY a.created_at DESC LIMIT 8)
       ORDER BY created_at DESC
@@ -131,14 +143,14 @@ router.get("/dashboard", ...requirePermission("dashboard.view"), async (_req, re
         bookings: row.total_bookings,
         pendingBookings: row.pending_bookings,
         ongoingRentals: row.ongoing_bookings,
-        revenue: row.total_revenue,
-        paidRevenue: row.paid_revenue,
+        revenue: money(row.total_revenue),
+        paidRevenue: money(row.paid_revenue),
       },
-      recentRentals: recent.rows,
-      monthlyStatistics: monthly.rows,
-      bookingsByStatus: byStatus.rows,
-      paymentsByStatus: byPayment.rows,
-      recentActivity: activity.rows,
+      recentRentals: recent.rows.map((r) => ({ ...r, total: money(r.total) })),
+      monthlyStatistics: monthly.rows.map((r) => ({ ...r, revenue: money(r.revenue) })),
+      bookingsByStatus: byStatus.rows.map((r) => ({ ...r, revenue: money(r.revenue) })),
+      paymentsByStatus: byPayment.rows.map((r) => ({ ...r, revenue: money(r.revenue) })),
+      recentActivity: activity.rows.map((r) => ({ ...r, amount: money(r.amount) })),
     },
   });
 });
@@ -186,7 +198,7 @@ router.get("/users", ...requirePermission("users.view"), async (req, res) => {
   const list = await pool.query(
     `SELECT a.id, a.nama, a.email, a.role, a.phone, a.account_status, a.email_verified_at, a.created_at, a.updated_at,
             COUNT(b.id)::int AS booking_count,
-            COALESCE(SUM(b.total) FILTER (WHERE b.payment_status = 'paid'), 0)::int AS total_paid
+            COALESCE(SUM(b.total) FILTER (WHERE ${verifiedPaidSql('b')}), 0) AS total_paid
        FROM "daftar_akun" a
        LEFT JOIN bookings b ON b.account_id = a.id
        ${where}
@@ -196,7 +208,7 @@ router.get("/users", ...requirePermission("users.view"), async (req, res) => {
     [...values, limit, offset]
   );
   return res.json({
-    data: list.rows,
+    data: list.rows.map((r) => ({ ...r, total_paid: money(r.total_paid) })),
     meta: { page, limit, total: count.rows[0].total, totalPages: Math.ceil(count.rows[0].total / limit) },
   });
 });
@@ -209,7 +221,7 @@ router.get("/users/:id", ...requirePermission("users.view"), async (req, res) =>
     pool.query(
       `SELECT a.id, a.nama, a.email, a.role, a.phone, a.account_status, a.email_verified_at, a.created_at, a.updated_at,
               COUNT(b.id)::int AS booking_count,
-              COALESCE(SUM(b.total) FILTER (WHERE b.payment_status = 'paid'), 0)::int AS total_paid
+              COALESCE(SUM(b.total) FILTER (WHERE ${verifiedPaidSql('b')}), 0) AS total_paid
          FROM "daftar_akun" a
          LEFT JOIN bookings b ON b.account_id = a.id
         WHERE a.id = $1
@@ -217,7 +229,7 @@ router.get("/users/:id", ...requirePermission("users.view"), async (req, res) =>
       [id]
     ),
     pool.query(
-      `SELECT b.id, b.status, b.payment_status, b.payment_method, b.total, b.currency,
+      `SELECT b.id, b.status, b.payment_status, b.payment_method, b.payment_verified, b.total, b.currency,
               b.pickup_at, b.return_at, b.created_at,
               v.name AS vehicle_name, l.city AS location_city
          FROM bookings b
@@ -230,7 +242,11 @@ router.get("/users/:id", ...requirePermission("users.view"), async (req, res) =>
     ),
   ]);
   if (!user.rows[0]) throw notFound("USER_NOT_FOUND", "Pengguna tidak ditemukan.");
-  sendData(res, { ...user.rows[0], recentBookings: bookings.rows });
+  sendData(res, {
+    ...user.rows[0],
+    total_paid: money(user.rows[0].total_paid),
+    recentBookings: bookings.rows.map((r) => ({ ...r, total: money(r.total) })),
+  });
 });
 
 // PATCH /api/admin/users/:id/role
@@ -410,9 +426,8 @@ router.put("/roles", ...requirePermission("roles.manage"), requireAdminRole, asy
 // ---------- Transaksi ----------
 // Filter bersama daftar transaksi & laporan.
 const BOOKING_STATUSES = [
-  "pending_confirmation", "confirmed", "ongoing", "completed", "cancelled", "rejected",
+  "pending_confirmation", "confirmed", "ongoing", "completed", "cancelled", "rejected", "expired",
 ];
-const PAYMENT_STATUSES = ["unpaid", "paid", "refunded"];
 
 function bookingFilters(query) {
   const values = [];
@@ -445,6 +460,7 @@ function bookingFilters(query) {
 }
 
 const BOOKING_COLS = `b.id, b.status, b.payment_status, b.payment_method,
+  b.payment_verified, b.paid_at, b.payment_reference, b.pending_expires_at,
   b.customer_name, b.customer_phone, b.rental_type, b.pickup_at, b.return_at,
   b.duration_days, b.vehicle_subtotal, b.driver_subtotal, b.discount,
   b.total, b.currency, b.cancel_reason, b.created_at, b.updated_at, b.account_id,
@@ -456,8 +472,18 @@ const BOOKING_JOINS = `FROM bookings b
   JOIN locations l ON l.id = b.location_id
   LEFT JOIN "daftar_akun" a ON a.id = b.account_id`;
 
+// Kolom uang bigint -> Number agar JSON tetap angka (bukan string pg).
+const bookingRow = (r) => ({
+  ...r,
+  vehicle_subtotal: money(r.vehicle_subtotal),
+  driver_subtotal: money(r.driver_subtotal),
+  discount: money(r.discount),
+  total: money(r.total),
+});
+
 // GET /api/admin/bookings?status=&paymentStatus=&q=&from=&to=&page=1&limit=20
 router.get("/bookings", ...requirePermission("transactions.view"), async (req, res) => {
+  await expireStalePending(pool);
   const page = toInt(req.query.page, 1, 1_000_000);
   const limit = toInt(req.query.limit, 20, 100);
   const offset = (page - 1) * limit;
@@ -472,64 +498,263 @@ router.get("/bookings", ...requirePermission("transactions.view"), async (req, r
     ),
   ]);
   return res.json({
-    data: list.rows,
+    data: list.rows.map((r) => ({ ...r, total_paid: money(r.total_paid) })),
     meta: { page, limit, total: count.rows[0].total, totalPages: Math.ceil(count.rows[0].total / limit) },
   });
 });
 
-// GET /api/admin/bookings/:id — detail satu transaksi (untuk laporan/invoice).
+// GET /api/admin/bookings/:id — detail satu transaksi + riwayat audit pembayaran.
 router.get("/bookings/:id", ...requirePermission("transactions.view"), async (req, res) => {
   if (!UUID_RE.test(req.params.id)) throw notFound("BOOKING_NOT_FOUND", "Transaksi tidak ditemukan.");
+  await expireStalePending(pool, { bookingId: req.params.id });
   const { rows } = await pool.query(
     `SELECT ${BOOKING_COLS} ${BOOKING_JOINS} WHERE b.id = $1`,
     [req.params.id]
   );
   if (!rows[0]) throw notFound("BOOKING_NOT_FOUND", "Transaksi tidak ditemukan.");
-  sendData(res, rows[0]);
+  const payments = await pool.query(
+    `SELECT id, entry_type, provider, amount, currency, method, reference, paid_at,
+            from_payment_status, to_payment_status, booking_status,
+            recorded_by, recorded_by_label, note, created_at
+       FROM payments WHERE booking_id = $1 ORDER BY created_at ASC, id ASC`,
+    [req.params.id]
+  );
+  sendData(res, {
+    ...bookingRow(rows[0]),
+    payments: payments.rows.map((r) => ({ ...r, amount: money(r.amount) })),
+  });
 });
 
-// PATCH /api/admin/bookings/:id/payment — status & metode pembayaran.
+// PATCH /api/admin/bookings/:id/payment — catat perubahan pembayaran manual.
+// State machine + audit (#47, docs/PEMBAYARAN-DAN-EXPIRY.md):
+// body { paymentStatus, paymentMethod, amount?, reference?, paidAt?, note? }
+// - paid/refunded: metode wajib; referensi wajib kecuali tunai; amount bila
+//   dikirim harus sama dengan total (lunas penuh, DP belum didukung).
+// - paid pada booking cancelled/rejected/expired ditolak; refund hanya dari
+//   paid dan setelah booking batal/selesai; reversal paid->unpaid hanya
+//   koreksi salah catat sebelum ongoing dan wajib alasan (note).
+// - paid->paid hanya untuk verifikasi ulang pembayaran legacy (1798).
 router.patch("/bookings/:id/payment", ...requirePermission("transactions.manage"), async (req, res) => {
   const { id } = req.params;
   const paymentStatus = str(req.body?.paymentStatus);
-  const paymentMethod = str(req.body?.paymentMethod).slice(0, 50) || null;
+  const paymentMethod = str(req.body?.paymentMethod);
+  const reference = str(req.body?.reference);
+  const note = str(req.body?.note);
   if (!UUID_RE.test(id)) throw notFound("BOOKING_NOT_FOUND", "Transaksi tidak ditemukan.");
   if (!PAYMENT_STATUSES.includes(paymentStatus)) {
     throw validationError([{ field: "paymentStatus", message: "Status pembayaran harus unpaid, paid, atau refunded." }]);
   }
-  const { rows } = await pool.query(
-    `UPDATE bookings
-        SET payment_status = $2, payment_method = $3, updated_at = now()
-      WHERE id = $1
-      RETURNING id, payment_status, payment_method`,
-    [id, paymentStatus, paymentMethod]
-  );
-  if (!rows[0]) throw notFound("BOOKING_NOT_FOUND", "Transaksi tidak ditemukan.");
-  sendData(res, rows[0]);
+  const details = [];
+  if (paymentMethod.length > 50)
+    details.push({ field: "paymentMethod", message: "Metode pembayaran maksimal 50 karakter." });
+  if (reference.length > 100)
+    details.push({ field: "reference", message: "Referensi maksimal 100 karakter." });
+  if (note.length > 500)
+    details.push({ field: "note", message: "Catatan maksimal 500 karakter." });
+  let amount = null;
+  if (req.body?.amount !== undefined && req.body?.amount !== null) {
+    amount = Number(req.body.amount);
+    if (!Number.isSafeInteger(amount) || amount < 0)
+      details.push({ field: "amount", message: "Jumlah harus bilangan bulat rupiah >= 0." });
+  }
+  let paidAt = null;
+  if (req.body?.paidAt !== undefined && req.body?.paidAt !== null && req.body?.paidAt !== "") {
+    paidAt = new Date(req.body.paidAt);
+    if (Number.isNaN(paidAt.getTime()))
+      details.push({ field: "paidAt", message: "paidAt harus tanggal/waktu ISO 8601." });
+    else if (paidAt.getTime() > Date.now() + 5 * 60_000)
+      details.push({ field: "paidAt", message: "paidAt tidak boleh di masa depan." });
+  }
+  if (details.length) throw validationError(details);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await expireStalePending(client, { bookingId: id });
+    const found = await client.query(
+      `SELECT id, status, payment_status, payment_verified, payment_method,
+              total, currency, created_at
+         FROM bookings WHERE id = $1 FOR UPDATE`,
+      [id]
+    );
+    if (!found.rows[0]) throw notFound("BOOKING_NOT_FOUND", "Transaksi tidak ditemukan.");
+    const booking = found.rows[0];
+    const total = money(booking.total);
+
+    const check = checkPaymentTransition({
+      bookingStatus: booking.status,
+      from: booking.payment_status,
+      to: paymentStatus,
+      verified: booking.payment_verified,
+    });
+    if (!check.ok) {
+      throw new ApiError(409, "INVALID_PAYMENT_TRANSITION", check.message);
+    }
+
+    // Validasi bukti pembayaran sesuai jenis transisi.
+    const proof = [];
+    if (check.kind === "payment" || check.kind === "refund" || check.kind === "legacy_verification") {
+      if (!paymentMethod)
+        proof.push({ field: "paymentMethod", message: "Metode pembayaran wajib diisi." });
+      if (!reference && paymentMethod.toLowerCase() !== "tunai")
+        proof.push({
+          field: "reference",
+          message: "Referensi pembayaran wajib diisi (nomor transaksi/transfer), kecuali pembayaran tunai.",
+        });
+      if (amount !== null && amount !== total)
+        proof.push({
+          field: "amount",
+          message: `Jumlah harus sama dengan total booking (${total}); pembayaran sebagian/DP belum didukung.`,
+        });
+      if (paidAt && paidAt.getTime() < new Date(booking.created_at).getTime() - 24 * 3_600_000)
+        proof.push({ field: "paidAt", message: "paidAt jauh sebelum booking dibuat; periksa kembali." });
+    }
+    if (check.kind === "reversal" && !note)
+      proof.push({ field: "note", message: "Alasan pembalikan pembayaran wajib diisi (note)." });
+    if (proof.length) throw validationError(proof);
+
+    const entryAmount = amount ?? total;
+    const entryPaidAt = check.kind === "reversal" ? null : (paidAt ?? new Date());
+    const actorLabel = req.user.email || req.user.nama || `akun #${req.user.id}`;
+
+    const inserted = await client.query(
+      `INSERT INTO payments
+         (booking_id, entry_type, provider, amount, currency, method, reference,
+          paid_at, from_payment_status, to_payment_status, booking_status,
+          recorded_by, recorded_by_label, note)
+       VALUES ($1,$2,'manual',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+       RETURNING id, entry_type, provider, amount, currency, method, reference,
+                 paid_at, from_payment_status, to_payment_status, booking_status,
+                 recorded_by, recorded_by_label, note, created_at`,
+      [
+        id,
+        check.kind === "legacy_verification" ? "payment" : check.kind,
+        entryAmount,
+        booking.currency,
+        paymentMethod || booking.payment_method,
+        reference || null,
+        entryPaidAt ? entryPaidAt.toISOString() : null,
+        booking.payment_status,
+        paymentStatus,
+        booking.status,
+        req.user.id,
+        actorLabel,
+        note || (check.kind === "legacy_verification"
+          ? "Verifikasi ulang pembayaran lama (legacy 1798) dengan referensi asli."
+          : null),
+      ]
+    );
+
+    // Keadaan terkini terdenormalisasi pada bookings.
+    let updated;
+    if (paymentStatus === "paid") {
+      updated = await client.query(
+        `UPDATE bookings
+            SET payment_status = 'paid', payment_method = $2, payment_verified = TRUE,
+                paid_at = $3, payment_reference = $4, payment_recorded_by = $5,
+                pending_expires_at = NULL, updated_at = now()
+          WHERE id = $1
+          RETURNING id, status, payment_status, payment_method, payment_verified,
+                    paid_at, payment_reference, pending_expires_at, total`,
+        [id, paymentMethod, entryPaidAt.toISOString(), reference || null, req.user.id]
+      );
+    } else if (paymentStatus === "refunded") {
+      updated = await client.query(
+        `UPDATE bookings
+            SET payment_status = 'refunded', payment_method = $2,
+                payment_reference = $3, payment_recorded_by = $4,
+                pending_expires_at = NULL, updated_at = now()
+          WHERE id = $1
+          RETURNING id, status, payment_status, payment_method, payment_verified,
+                    paid_at, payment_reference, pending_expires_at, total`,
+        [id, paymentMethod, reference || null, req.user.id]
+      );
+    } else {
+      // Reversal ke unpaid: booking pending mendapat jendela expiry baru.
+      updated = await client.query(
+        `UPDATE bookings
+            SET payment_status = 'unpaid', payment_method = NULL,
+                payment_verified = FALSE, paid_at = NULL, payment_reference = NULL,
+                payment_recorded_by = $2,
+                pending_expires_at = CASE WHEN status = 'pending_confirmation'
+                                          THEN $3::timestamptz ELSE pending_expires_at END,
+                updated_at = now()
+          WHERE id = $1
+          RETURNING id, status, payment_status, payment_method, payment_verified,
+                    paid_at, payment_reference, pending_expires_at, total`,
+        [id, req.user.id, pendingExpiresAt().toISOString()]
+      );
+    }
+    await client.query("COMMIT");
+    const row = updated.rows[0];
+    return sendData(res, {
+      ...row,
+      total: money(row.total),
+      payment: { ...inserted.rows[0], amount: money(inserted.rows[0].amount) },
+    });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
 });
 
-// GET /api/admin/reports/transactions?status=&paymentStatus=&q=&from=&to=
-// Data laporan lengkap (maks 1000 baris) untuk diekspor ke Excel/PDF di frontend.
+// GET /api/admin/reports/transactions?status=&paymentStatus=&q=&from=&to=&page=1&limit=1000
+// Laporan berpaginasi eksplisit (#47): meta.truncated = true bila masih ada
+// baris di halaman berikutnya, jadi ekspor tidak terpotong diam-diam.
+// summary selalu menghitung SELURUH hasil filter (bukan hanya halaman ini);
+// paid hanya pembayaran terverifikasi pada booking tidak batal, pembayaran
+// legacy belum terverifikasi dilaporkan terpisah.
 router.get("/reports/transactions", ...requirePermission("reports.export"), async (req, res) => {
+  await expireStalePending(pool);
+  const page = toInt(req.query.page, 1, 1_000_000);
+  const limit = toInt(req.query.limit, 1000, 1000);
+  const offset = (page - 1) * limit;
   const { values, where } = bookingFilters(req.query);
   const [list, summary] = await Promise.all([
     pool.query(
       `SELECT ${BOOKING_COLS} ${BOOKING_JOINS} ${where}
-        ORDER BY b.created_at DESC
-        LIMIT 1000`,
-      values
+        ORDER BY b.created_at DESC, b.id DESC
+        LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+      [...values, limit, offset]
     ),
     pool.query(
       `SELECT COUNT(*)::int AS transactions,
-              COALESCE(SUM(b.total) FILTER (WHERE b.status <> 'cancelled'), 0)::int AS revenue,
-              COALESCE(SUM(b.total) FILTER (WHERE b.payment_status = 'paid'), 0)::int AS paid,
+              COALESCE(SUM(b.total) FILTER (WHERE b.status NOT IN ('cancelled', 'rejected', 'expired')), 0) AS revenue,
+              COALESCE(SUM(b.total) FILTER (WHERE ${verifiedPaidSql("b")}), 0) AS paid,
+              COALESCE(SUM(b.total) FILTER (WHERE ${legacyUnverifiedSql("b")}), 0) AS legacy_unverified,
+              COUNT(*) FILTER (WHERE ${legacyUnverifiedSql("b")})::int AS legacy_unverified_count,
+              COALESCE(SUM(b.total) FILTER (WHERE b.payment_status = 'refunded'), 0) AS refunded,
               COALESCE(SUM(b.total) FILTER (WHERE b.payment_status = 'unpaid'
-                AND b.status NOT IN ('cancelled', 'rejected')), 0)::int AS unpaid
+                AND b.status NOT IN ('cancelled', 'rejected', 'expired')), 0) AS unpaid
          ${BOOKING_JOINS} ${where}`,
       values
     ),
   ]);
-  sendData(res, { rows: list.rows, summary: summary.rows[0], generatedAt: new Date().toISOString() });
+  const sum = summary.rows[0];
+  const totalPages = Math.ceil(sum.transactions / limit);
+  sendData(res, {
+    rows: list.rows.map(bookingRow),
+    summary: {
+      transactions: sum.transactions,
+      revenue: money(sum.revenue),
+      paid: money(sum.paid),
+      legacyUnverified: money(sum.legacy_unverified),
+      legacyUnverifiedCount: sum.legacy_unverified_count,
+      refunded: money(sum.refunded),
+      unpaid: money(sum.unpaid),
+    },
+    meta: {
+      page,
+      limit,
+      returned: list.rows.length,
+      total: sum.transactions,
+      totalPages,
+      truncated: page < totalPages,
+    },
+    generatedAt: new Date().toISOString(),
+  });
 });
 
 // ---------- PATCH /api/admin/bookings/:id/status ----------
@@ -542,15 +767,18 @@ router.patch("/bookings/:id/status", ...requirePermission("transactions.manage")
   }
 
   const client = await pool.connect();
+  let foundPaymentStatus = null;
   try {
     await client.query("BEGIN");
+    await expireStalePending(client, { bookingId: id });
     const found = await client.query(
-      "SELECT id, status FROM bookings WHERE id = $1 FOR UPDATE",
+      "SELECT id, status, payment_status FROM bookings WHERE id = $1 FOR UPDATE",
       [id]
     );
     if (!found.rows[0]) throw notFound("BOOKING_NOT_FOUND", "Pemesanan tidak ditemukan.");
 
     const from = found.rows[0].status;
+    foundPaymentStatus = found.rows[0].payment_status;
     if (!canTransition(from, status)) {
       throw new ApiError(
         409,
@@ -559,12 +787,22 @@ router.patch("/bookings/:id/status", ...requirePermission("transactions.manage")
       );
     }
 
+    // ongoing/completed wajib lunas (#47): completed tidak boleh unpaid.
+    const gate = checkBookingPaymentGate({
+      to: status,
+      paymentStatus: found.rows[0].payment_status,
+    });
+    if (!gate.ok) throw new ApiError(409, gate.code, gate.message);
+
     const reason = status === "cancelled" || status === "rejected"
       ? (str(req.body?.reason).slice(0, 500) || null)
       : null;
     await client.query(
       `UPDATE bookings
-          SET status = $2, cancel_reason = COALESCE($3, cancel_reason), updated_at = now()
+          SET status = $2, cancel_reason = COALESCE($3, cancel_reason),
+              pending_expires_at = CASE WHEN $2::varchar IN ('confirmed', 'cancelled', 'rejected')
+                                        THEN NULL ELSE pending_expires_at END,
+              updated_at = now()
         WHERE id = $1`,
       [id, status, reason]
     );
@@ -583,7 +821,7 @@ router.patch("/bookings/:id/status", ...requirePermission("transactions.manage")
     client.release();
   }
 
-  sendData(res, { id, status });
+  sendData(res, { id, status, payment_status: foundPaymentStatus });
 });
 
 // ---------- POST /api/admin/uploads/vehicle-photo ----------
@@ -622,7 +860,7 @@ const vehicleRow = (r) => ({
   seats: r.seats,
   transmission: r.transmission,
   fuel: r.fuel,
-  price: r.price,
+  price: money(r.price),
   priceUnit: r.price_unit,
   rating: r.rating === null ? null : Number(r.rating),
   trips: r.trips,

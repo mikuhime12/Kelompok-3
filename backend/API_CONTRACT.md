@@ -362,7 +362,25 @@ Rancangan resource pemesanan.
 }
 ```
 
-Status: `pending_confirmation`, `confirmed`, `ongoing`, `completed`, `cancelled`, `rejected`.
+Status: `pending_confirmation`, `confirmed`, `ongoing`, `completed`, `cancelled`, `rejected`, `expired`.
+
+Booking `pending_confirmation` yang belum dibayar hanya menahan stok
+120 menit (`BOOKING_PENDING_TTL_MINUTES`, dikembalikan sebagai
+`pendingExpiresAt` bersama `paymentStatus`/`paymentVerified`), lalu
+menjadi `expired` dan stok terlepas. Batas pending aktif: 3 per akun,
+5 per IP (`429 TOO_MANY_PENDING_BOOKINGS`).
+
+Pembayaran manual admin (`PATCH /api/admin/bookings/:id/payment`) adalah
+state machine teraudit di tabel `payments`: `unpaid → paid → refunded`
+dengan metode + referensi (kecuali tunai), jumlah lunas penuh, `paidAt`,
+dan pelaku admin. `paid` pada booking `cancelled`/`rejected`/`expired`
+ditolak; refund hanya dari `paid` setelah booking batal/selesai;
+`ongoing`/`completed` wajib lunas. `paidRevenue`/`summary.paid` hanya
+menghitung pembayaran terverifikasi pada booking tidak batal — paid lama
+hasil penandaan migrasi 1798 berstatus belum terverifikasi dan dilaporkan
+terpisah. Laporan transaksi berpaginasi (`page`/`limit`, `meta.truncated`)
+dengan summary atas seluruh filter. Aturan lengkap:
+`docs/PEMBAYARAN-DAN-EXPIRY.md`.
 
 Aturan tarif supir (sesuai logika `../src/components/BookingModal.jsx`):
 - Tarif supir Rp200.000/hari hanya ditambahkan bila `type !== 'motor'`, opsi supir dipilih (`rentalType: 'driver'`), dan `fuel !== 'Termasuk Supir'`.

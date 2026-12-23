@@ -1,5 +1,6 @@
 import { ApiError, notFound, validationError } from "./http.js";
-import { ACTIVE_STATUSES_SQL } from "./bookingStatus.js";
+import { activeBookingSql } from "./bookingStatus.js";
+import { expireStalePending } from "./bookingExpiry.js";
 
 /**
  * Cek ketersediaan satu kendaraan di satu hub pada rentang waktu.
@@ -18,6 +19,9 @@ export async function checkAvailability(
   returnAt,
   { lock = false } = {}
 ) {
+  // Lazy expiry sebelum menghitung stok: pending kedaluwarsa melepas unit.
+  // Dilakukan sebelum lock vehicle_locations agar urutan lock konsisten.
+  await expireStalePending(db);
   const { rows } = await db.query(
     `SELECT stock FROM vehicle_locations
       WHERE vehicle_id = $1 AND location_id = $2
@@ -30,7 +34,7 @@ export async function checkAvailability(
     `SELECT COUNT(*)::int AS booked
        FROM bookings
       WHERE vehicle_id = $1 AND location_id = $2
-        AND status IN (${ACTIVE_STATUSES_SQL})
+        AND ${activeBookingSql('bookings')}
         AND pickup_at < $4
         AND return_at > $3`,
     [vehicleDbId, locationId, pickupAt.toISOString(), returnAt.toISOString()]

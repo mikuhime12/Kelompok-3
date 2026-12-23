@@ -16,6 +16,7 @@ const monthLabel = (month) => {
 
 const STATUS_COLORS = {
   pending_confirmation: '#f59e0b',
+  expired: '#ea580c',
   confirmed: '#3b82f6',
   ongoing: '#7c3aed',
   completed: '#10b981',
@@ -121,7 +122,7 @@ export default function DashboardSection({ onNavigate }) {
         <div className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <StatCard icon={CircleDollarSign} label="Total Pendapatan" value={formatRupiah(data.totals.revenue)}
-              hint={`${formatRupiah(data.totals.paidRevenue)} sudah dibayar`} accent="bg-emerald-50 text-emerald-700" />
+              hint={`${formatRupiah(data.totals.paidRevenue)} lunas terverifikasi`} accent="bg-emerald-50 text-emerald-700" />
             <StatCard icon={CalendarClock} label="Total Transaksi" value={data.totals.bookings}
               hint={`${data.totals.pendingBookings} menunggu konfirmasi · ${data.totals.ongoingRentals} berjalan`} />
             <StatCard icon={CarFront} label="Unit Mobil Tersedia" value={`${data.totals.availableCars} / ${data.totals.cars}`}
@@ -172,8 +173,8 @@ export default function DashboardSection({ onNavigate }) {
               </h3>
               <ul className="space-y-3">
                 {data.paymentsByStatus.map((row) => (
-                  <li key={row.payment_status} className="flex items-center gap-3 text-xs">
-                    <Badge cls={paymentMeta(row.payment_status).cls}>{paymentMeta(row.payment_status).label}</Badge>
+                  <li key={`${row.payment_status}-${row.payment_verified}`} className="flex items-center gap-3 text-xs">
+                    <Badge cls={paymentMeta(row.payment_status).cls}>{row.payment_status === 'paid' && row.payment_verified === false ? 'Lunas (belum terverifikasi)' : paymentMeta(row.payment_status).label}</Badge>
                     <span className="text-slate-500">{row.total} transaksi</span>
                     <b className="ml-auto text-slate-900">{formatRupiah(row.revenue)}</b>
                   </li>

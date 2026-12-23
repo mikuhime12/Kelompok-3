@@ -339,7 +339,7 @@ test("admin: izin role, status akun, pembayaran, dan laporan", { skip }, async (
   const bookingId = b.body.data.id;
   try {
     const pay = await admin.c.req("PATCH", `/api/admin/bookings/${bookingId}/payment`, {
-      json: { paymentStatus: "paid", paymentMethod: "QRIS" },
+      json: { paymentStatus: "paid", paymentMethod: "QRIS", reference: "QRIS-INTEGRATION" },
     });
     assert.equal(pay.status, 200);
     assert.equal(pay.body.data.payment_status, "paid");
@@ -356,6 +356,7 @@ test("admin: izin role, status akun, pembayaran, dan laporan", { skip }, async (
     // Client tanpa izin reports.export tidak bisa mengambil laporan.
     assert.equal((await client.c.req("GET", "/api/admin/reports/transactions")).status, 403);
   } finally {
+    await pool.query("DELETE FROM payments WHERE booking_id = $1", [bookingId]);
     await pool.query("DELETE FROM bookings WHERE id = $1", [bookingId]);
   }
 });

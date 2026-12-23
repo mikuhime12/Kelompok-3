@@ -19,6 +19,15 @@ import {
   str,
 } from "../lib/validation.js";
 import {
+  countActivePending,
+  expireStalePending,
+  hashIp,
+  maxPendingPerAccount,
+  maxPendingPerIp,
+  pendingExpiresAt,
+  pendingTtlMinutes,
+} from "../lib/bookingExpiry.js";
+import {
   assertRentalSupported,
   checkAvailability,
   findActiveLocation,
@@ -53,6 +62,7 @@ function canAccess(booking, req) {
 
 // GET /api/bookings/mine — histori booking untuk akun client yang sedang login.
 router.get("/mine", ...requireRole("client", "admin"), async (req, res) => {
+  await expireStalePending(pool); // lazy expiry: status terbaca mutakhir
   const { rows } = await pool.query(
     `${BOOKING_SELECT} WHERE b.account_id = $1 ORDER BY b.created_at DESC`,
     [req.user.id]
@@ -221,11 +231,45 @@ router.post("/", bookingLimiter, async (req, res) => {
     if (existing) return sendData(res, replayOrConflict(existing, input, customer), 201);
   }
 
+  const ipHash = hashIp(req.ip);
   const client = await pool.connect();
   let bookingId;
   let accessToken;
   try {
     await client.query("BEGIN");
+
+    // Batas booking pending aktif per akun/IP (#47): serialkan per pemilik
+    // dengan advisory lock agar request bersamaan tidak sama-sama lolos,
+    // sapu yang kedaluwarsa dulu, lalu hitung yang masih aktif.
+    if (accountId) {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+        `pending:account:${accountId}`,
+      ]);
+    }
+    if (ipHash) {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+        `pending:ip:${ipHash}`,
+      ]);
+    }
+    await expireStalePending(client);
+    const pending = await countActivePending(client, { accountId, ipHash });
+    if (accountId && pending.byAccount >= maxPendingPerAccount()) {
+      throw new ApiError(
+        429,
+        "TOO_MANY_PENDING_BOOKINGS",
+        `Anda sudah memiliki ${pending.byAccount} pemesanan menunggu konfirmasi ` +
+          `(maksimal ${maxPendingPerAccount()}). Selesaikan pembayaran atau batalkan salah satunya dulu.`
+      );
+    }
+    if (pending.byIp >= maxPendingPerIp()) {
+      throw new ApiError(
+        429,
+        "TOO_MANY_PENDING_BOOKINGS",
+        `Terlalu banyak pemesanan menunggu konfirmasi dari jaringan ini ` +
+          `(maksimal ${maxPendingPerIp()}). Coba lagi setelah pemesanan sebelumnya ` +
+          `dikonfirmasi, dibatalkan, atau kedaluwarsa (${pendingTtlMinutes()} menit).`
+      );
+    }
 
     const { vehicle, location, days, priceBreakdown } = await prepareBooking(
       client,
@@ -240,8 +284,9 @@ router.post("/", bookingLimiter, async (req, res) => {
          (account_id, vehicle_id, location_id, rental_type, pickup_at, return_at, duration_days,
           customer_name, customer_phone,
           vehicle_subtotal, driver_subtotal, discount, total, currency,
-          access_token_hash, idempotency_key, idempotency_scope)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+          access_token_hash, idempotency_key, idempotency_scope,
+          pending_expires_at, created_ip_hash)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
        RETURNING id`,
       [
         accountId,
@@ -261,6 +306,8 @@ router.post("/", bookingLimiter, async (req, res) => {
         hashToken(accessToken),
         idempotencyKey,
         idempotencyKey ? idempotencyScope : null,
+        pendingExpiresAt().toISOString(),
+        ipHash,
       ]
     );
     bookingId = inserted.rows[0].id;
@@ -288,6 +335,7 @@ router.post("/", bookingLimiter, async (req, res) => {
 router.get("/:bookingId", lookupLimiter, async (req, res) => {
   const { bookingId } = req.params;
   if (!UUID_RE.test(bookingId)) throw bookingNotFound();
+  await expireStalePending(pool, { bookingId });
 
   const { rows } = await pool.query(`${BOOKING_SELECT} WHERE b.id = $1`, [bookingId]);
   // 404 yang sama untuk "tidak ada" dan "token salah" agar ID tidak bisa ditebak
@@ -316,6 +364,7 @@ router.post("/:bookingId/cancel", lookupLimiter, async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await expireStalePending(client, { bookingId });
 
     const { rows } = await client.query(
       `${BOOKING_SELECT} WHERE b.id = $1 FOR UPDATE OF b`,
@@ -329,7 +378,9 @@ router.post("/:bookingId/cancel", lookupLimiter, async (req, res) => {
       throw new ApiError(
         409,
         "BOOKING_NOT_CANCELLABLE",
-        "Pemesanan dengan status ini tidak dapat dibatalkan."
+        booking.status === "expired"
+          ? "Pemesanan sudah kedaluwarsa karena melewati batas pembayaran/konfirmasi; silakan buat pemesanan baru."
+          : "Pemesanan dengan status ini tidak dapat dibatalkan."
       );
     }
 
@@ -344,7 +395,7 @@ router.post("/:bookingId/cancel", lookupLimiter, async (req, res) => {
 
     await client.query(
       `UPDATE bookings
-          SET status = 'cancelled', cancel_reason = $2, updated_at = now()
+          SET status = 'cancelled', cancel_reason = $2, pending_expires_at = NULL, updated_at = now()
         WHERE id = $1`,
       [bookingId, reason]
     );
