@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Users, Gauge, Fuel, Zap } from 'lucide-react';
 import { CATEGORIES } from '../data/fleetData';
 
@@ -10,13 +9,16 @@ export default function FleetSection({
   loading = false,
   error = null,
   onRetry,
-  dateFiltered = false
+  dateFiltered = false,
+  page = 1,
+  totalPages = 1,
+  totalVehicles = vehicles.length,
+  onPageChange
 }) {
-  const [visibleCount, setVisibleCount] = useState(6);
   const formatPrice = (price) => {
     return 'Rp ' + price.toLocaleString('id-ID');
   };
-  const visibleVehicles = vehicles.slice(0, visibleCount);
+  const visibleVehicles = vehicles; // sudah satu halaman dari server
 
   const getBadgeStyle = (badgeColor) => {
     switch (badgeColor) {
@@ -57,10 +59,7 @@ export default function FleetSection({
               key={cat}
               type="button"
               aria-pressed={activeCategory === cat}
-              onClick={() => {
-                setVisibleCount(6);
-                setActiveCategory(cat);
-              }}
+              onClick={() => setActiveCategory(cat)}
               className={`whitespace-nowrap px-4 py-2 rounded-full text-xs font-bold transition-all ${
                 activeCategory === cat
                   ? 'bg-[#12211d] text-white shadow-sm'
@@ -74,7 +73,7 @@ export default function FleetSection({
       </div>
 
       <p className="sr-only" role="status" aria-live="polite">
-        {loading ? 'Memuat armada...' : error ? 'Gagal memuat armada.' : `${vehicles.length} kendaraan ditemukan.`}
+        {loading ? 'Memuat armada...' : error ? 'Gagal memuat armada.' : `${totalVehicles} kendaraan ditemukan, halaman ${page} dari ${Math.max(totalPages, 1)}.`}
       </p>
 
       {/* Grid of Vehicles */}
@@ -221,16 +220,30 @@ export default function FleetSection({
         </div>
       )}
 
-      {!loading && !error && vehicles.length > visibleCount && (
-        <div className="mt-8 flex justify-center">
+
+      {!loading && !error && totalPages > 1 && (
+        <nav aria-label="Paginasi katalog kendaraan" className="mt-10 flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
-            onClick={() => setVisibleCount((count) => count + 6)}
-            className="px-5 py-3 rounded-xl bg-white border border-slate-200 text-sm font-bold text-slate-700 hover:border-emerald-300 hover:text-emerald-700 transition"
+            disabled={page <= 1}
+            onClick={() => onPageChange?.(page - 1)}
+            className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-bold text-slate-700 transition enabled:hover:border-emerald-300 enabled:hover:text-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            Tampilkan lebih banyak ({vehicles.length - visibleCount} lagi)
+            Sebelumnya
           </button>
-        </div>
+          <p className="text-sm font-semibold text-slate-600" aria-live="polite">
+            Halaman {page} dari {totalPages}
+            <span className="text-slate-400 font-medium"> · {totalVehicles} kendaraan</span>
+          </p>
+          <button
+            type="button"
+            disabled={page >= totalPages}
+            onClick={() => onPageChange?.(page + 1)}
+            className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-bold text-slate-700 transition enabled:hover:border-emerald-300 enabled:hover:text-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Berikutnya
+          </button>
+        </nav>
       )}
 
     </section>

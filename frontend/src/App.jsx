@@ -191,9 +191,18 @@ export default function App() {
     setIsHistoryOpen(false);
   };
 
+  // Paginasi katalog di sisi server: 6 kendaraan per halaman.
+  // Halaman terikat pada kunci filter, jadi mengubah pencarian/filter
+  // otomatis kembali ke halaman 1 tanpa permintaan sisa ke halaman lama.
+  const filterKey = [cityId, activeCategory, rentalType, selectedVehicleType,
+    debouncedQuery.trim(), appliedRange?.pickupAt ?? '', appliedRange?.returnAt ?? ''].join('|');
+  const [pageState, setPageState] = useState({ key: '', page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (nextPage) => setPageState({ key: filterKey, page: nextPage });
+
   // Semua filter dikirim ke GET /api/vehicles; stok & ketersediaan dicek server per kota dan tanggal.
   const vehiclesPath = useMemo(() => {
-    const params = new URLSearchParams({ limit: '24' });
+    const params = new URLSearchParams({ page: String(page), limit: '6' });
     if (cityId) params.set('cityId', cityId);
     if (activeCategory === 'Mobil') {
       params.set('type', 'car');
@@ -211,10 +220,15 @@ export default function App() {
       params.set('returnAt', appliedRange.returnAt);
     }
     return `/api/vehicles?${params.toString()}`;
-  }, [cityId, activeCategory, rentalType, selectedVehicleType, debouncedQuery, appliedRange]);
+  }, [cityId, activeCategory, rentalType, selectedVehicleType, debouncedQuery, appliedRange, page]);
 
   const fleet = useApi(vehiclesPath);
   const vehicles = fleet.data ?? [];
+  const totalVehicles = fleet.meta?.total ?? vehicles.length;
+  const totalPages = fleet.meta?.totalPages ?? 1;
+
+  // Tampilan halaman dijaga tidak melewati total halaman bila stok menyusut.
+  const displayPage = Math.min(page, Math.max(totalPages, 1));
 
   const handleBookingSearch = (searchData) => {
     setSelectedVehicleType(searchData.vehicleType);
@@ -408,6 +422,10 @@ export default function App() {
             setActiveCategory(category);
           }}
           onSelectVehicle={(car) => setSelectedVehicleForBooking(car)}
+          page={displayPage}
+          totalPages={totalPages}
+          totalVehicles={totalVehicles}
+          onPageChange={setPage}
         />
 
         {/* Location Hubs */}
