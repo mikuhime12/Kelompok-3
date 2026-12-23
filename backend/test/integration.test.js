@@ -220,8 +220,27 @@ test("admin: izin role, status akun, pembayaran, dan laporan", { skip }, async (
   };
   const client = await cloneUser("client");
 
-  // Izin bawaan: client tidak memiliki akses ke halaman admin.
-  assert.equal((await client.c.req("GET", "/api/admin/me/permissions")).body.data.permissions.length, 0);
+  // Akun admin bawaan dari migrasi: email "admin", password "admin".
+  const bawaan = new Client();
+  const loginBawaan = await bawaan.req("POST", "/api/login", {
+    json: { email: "admin", password: "admin" },
+  });
+  assert.equal(loginBawaan.status, 200);
+  assert.equal(loginBawaan.body.user.role, "admin");
+  assert.equal((await bawaan.req("GET", "/api/admin/dashboard")).status, 200);
+
+  // Role hanya admin & client: client tanpa izin tidak bisa masuk admin.
+  const perms = await client.c.req("GET", "/api/admin/me/permissions");
+  assert.equal(perms.status, 200);
+  assert.equal(perms.body.data.permissions.length, 0);
+  assert.equal((await client.c.req("GET", "/api/admin/dashboard")).status, 403);
+  assert.equal((await client.c.req("GET", "/api/admin/users")).status, 403);
+  assert.equal((await client.c.req("GET", "/api/admin/roles")).status, 403);
+  // Role perental sudah dihapus: mengubah pengguna ke perental ditolak.
+  assert.equal(
+    (await admin.c.req("PATCH", `/api/admin/users/${client.user.id}/role`, { json: { role: "perental" } })).status,
+    400
+  );
 
   // Dashboard membawa ringkasan, grafik 6 bulan, dan aktivitas terbaru.
   const dash = await admin.c.req("GET", "/api/admin/dashboard");
@@ -294,6 +313,7 @@ test("admin: izin role, status akun, pembayaran, dan laporan", { skip }, async (
     assert.equal(report.status, 200);
     assert.ok(report.body.data.rows.some((row) => row.id === bookingId));
     assert.ok(report.body.data.summary.paid >= one.body.data.total);
+    // Client tanpa izin reports.export tidak bisa mengambil laporan.
     assert.equal((await client.c.req("GET", "/api/admin/reports/transactions")).status, 403);
   } finally {
     await pool.query("DELETE FROM bookings WHERE id = $1", [bookingId]);

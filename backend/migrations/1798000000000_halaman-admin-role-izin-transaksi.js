@@ -47,25 +47,8 @@ export const up = (pgm) => {
     primaryKey: ["role", "permission"],
   });
   pgm.addConstraint("role_permissions", "role_permissions_role_check", {
-    check: "role IN ('admin', 'perental', 'client')",
+    check: "role IN ('admin', 'client')",
   });
-
-  // Izin bawaan perental (admin selalu semua izin, client tidak ada).
-  // Harus sama dengan ROLE_DEFAULTS di backend/lib/permissions.js.
-  const perentalDefaults = [
-    "dashboard.view",
-    "vehicles.view",
-    "vehicles.manage",
-    "transactions.view",
-    "reports.export",
-  ];
-  for (const permission of perentalDefaults) {
-    pgm.sql(
-      `INSERT INTO role_permissions (role, permission, allowed)
-       VALUES ('perental', '${permission}', TRUE)
-       ON CONFLICT (role, permission) DO NOTHING`
-    );
-  }
 
   // Sama seperti tabel lain: kunci akses publik Supabase (backend melewati RLS).
   pgm.sql(`
