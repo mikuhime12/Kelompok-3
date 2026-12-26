@@ -5,15 +5,17 @@ import { inputCls, labelCls } from './shared';
 import { httpsUrlProblem } from '../../lib/validation';
 
 // Form kendaraan admin sengaja ringkas: hanya nama, jenis, tahun, harga per
-// hari, URL foto utama, deskripsi, dan stok per kota yang ditampilkan.
+// hari, URL foto utama, deskripsi, stok per kota, serta opsi lepas kunci,
+// dengan supir, dan status aktif yang ditampilkan.
 // Field lain (slug, kategori, kursi, transmisi, bahan bakar, badge, foto
-// cadangan, lepas kunci/supir, status aktif) tidak ditampilkan:
+// cadangan) tidak ditampilkan:
 // - saat tambah, slug dibuat otomatis dari nama dan field lain memakai
 //   nilai default di bawah;
 // - saat ubah, field tersembunyi tidak dikirim sama sekali, sehingga nilai
 //   lama di database tidak tertimpa.
 const EMPTY_VEHICLE = {
   name: '', type: 'car', year: '', price: 300000, image: '', description: '', stocks: [],
+  supportsSelf: true, supportsDriver: true, active: true,
 };
 
 const CATEGORY_OF_TYPE = { car: 'Mobil', luxury: 'Mobil', motor: 'Sewa Motor' };
@@ -39,11 +41,14 @@ export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
       image: initial.image ?? '',
       description: initial.description ?? '',
       stocks: initial.stocks ?? [],
+      supportsSelf: initial.supportsSelf ?? true,
+      supportsDriver: initial.supportsDriver ?? true,
+      active: initial.active ?? true,
     }
     : EMPTY_VEHICLE));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const stockOf = (locationId) => form.stocks.find((s) => s.locationId === locationId)?.stock ?? 0;
   const setStock = (locationId, value) => setForm((f) => ({
     ...f,
@@ -68,6 +73,9 @@ export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
       image: form.image,
       description: form.description,
       stocks: form.stocks.filter((s) => s.stock > 0),
+      supportsSelf: form.supportsSelf,
+      supportsDriver: form.supportsDriver,
+      active: form.active,
     };
     try {
       if (isNew) {
@@ -83,9 +91,6 @@ export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
             transmission: '',
             fuel: 'Bensin',
             priceUnit: '/ hari',
-            supportsSelf: true,
-            supportsDriver: true,
-            active: true,
           },
         });
       } else {
@@ -129,6 +134,11 @@ export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
       {field('image', 'URL foto utama (https://…)', { type: 'url', pattern: 'https://.*', title: 'URL foto wajib diawali https://' })}
       {form.image && <img src={form.image} alt="Pratinjau foto kendaraan" className="h-24 rounded-xl object-cover border border-slate-200" />}
       {field('description', 'Deskripsi')}
+      <div className="flex flex-wrap gap-4 text-xs font-semibold text-slate-700">
+        <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={form.supportsSelf} onChange={set('supportsSelf')} /> Lepas kunci</label>
+        <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={form.supportsDriver} onChange={set('supportsDriver')} /> Dengan supir</label>
+        <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={form.active} onChange={set('active')} /> Aktif</label>
+      </div>
       <fieldset>
         <legend className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Stok unit per kota (0 = tidak tersedia)</legend>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
