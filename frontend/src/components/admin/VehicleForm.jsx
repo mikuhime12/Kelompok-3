@@ -4,21 +4,46 @@ import { apiJson } from '../../lib/api';
 import { inputCls, labelCls } from './shared';
 import { httpsUrlProblem } from '../../lib/validation';
 
+// Form kendaraan admin sengaja ringkas: hanya nama, jenis, tahun, harga per
+// hari, URL foto utama, deskripsi, dan stok per kota yang ditampilkan.
+// Field lain (slug, kategori, kursi, transmisi, bahan bakar, badge, foto
+// cadangan, lepas kunci/supir, status aktif) tidak ditampilkan:
+// - saat tambah, slug dibuat otomatis dari nama dan field lain memakai
+//   nilai default di bawah;
+// - saat ubah, field tersembunyi tidak dikirim sama sekali, sehingga nilai
+//   lama di database tidak tertimpa.
 const EMPTY_VEHICLE = {
-  id: '', name: '', category: 'Mobil', type: 'car', year: '', badge: '', badgeColor: 'blue',
-  description: '', image: '', seats: '', transmission: '', fuel: 'Bensin', price: 300000,
-  priceUnit: '/ hari', supportsSelf: true, supportsDriver: true, active: true, stocks: [],
+  name: '', type: 'car', year: '', price: 300000, image: '', description: '', stocks: [],
 };
+
+const CATEGORY_OF_TYPE = { car: 'Mobil', luxury: 'Mobil', motor: 'Sewa Motor' };
+
+const slugOf = (name) => name
+  .toLowerCase()
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-z0-9]+/g, '-')
+  .replace(/^-+|-+$/g, '')
+  .slice(0, 60)
+  .replace(/-+$/, '');
 
 export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
   const uid = useId();
   const isNew = !initial;
-  const [form, setForm] = useState(() => initial ?? EMPTY_VEHICLE);
+  const [form, setForm] = useState(() => (initial
+    ? {
+      name: initial.name ?? '',
+      type: initial.type ?? 'car',
+      year: initial.year ?? '',
+      price: initial.price ?? '',
+      image: initial.image ?? '',
+      description: initial.description ?? '',
+      stocks: initial.stocks ?? [],
+    }
+    : EMPTY_VEHICLE));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState('');
-  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const stockOf = (locationId) => form.stocks.find((s) => s.locationId === locationId)?.stock ?? 0;
   const setStock = (locationId, value) => setForm((f) => ({
     ...f,
@@ -26,53 +51,49 @@ export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
   }));
   const fieldErr = (name) => error?.details?.find((d) => d.field === name)?.message;
 
-  const onFile = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setUploadError('Format harus JPG, PNG, atau WebP.');
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      setUploadError('Ukuran foto maksimal 2 MB.');
-      return;
-    }
-    setUploading(true);
-    setUploadError('');
-    try {
-      const body = await apiJson('/api/admin/uploads/vehicle-photo', {
-        method: 'POST',
-        headers: { 'Content-Type': file.type },
-        body: file,
-      });
-      setForm((f) => ({ ...f, image: body.data.url }));
-    } catch (err) {
-      setUploadError(err.message);
-    } finally {
-      setUploading(false);
-    }
-  };
-
   const submit = async (e) => {
     e.preventDefault();
-    const photoProblem = httpsUrlProblem(form.image, 'URL foto utama')
-      || httpsUrlProblem(form.fallbackImage, 'URL foto cadangan');
+    const photoProblem = httpsUrlProblem(form.image, 'URL foto utama');
     if (photoProblem) {
       setError(new Error(photoProblem));
       return;
     }
     setBusy(true);
     setError(null);
-    const body = {
-      ...form,
+    const visible = {
+      name: form.name.trim(),
+      type: form.type,
+      year: form.year,
       price: Number(form.price),
+      image: form.image,
+      description: form.description,
       stocks: form.stocks.filter((s) => s.stock > 0),
     };
     try {
-      if (isNew) await apiJson('/api/admin/vehicles', { method: 'POST', json: body });
-      else {
-        const { id, ...patch } = body; // eslint-disable-line no-unused-vars
+      if (isNew) {
+        await apiJson('/api/admin/vehicles', {
+          method: 'POST',
+          json: {
+            ...visible,
+            id: slugOf(visible.name),
+            category: CATEGORY_OF_TYPE[form.type] ?? 'Mobil',
+            badge: '',
+            badgeColor: 'blue',
+            seats: '',
+            transmission: '',
+            fuel: 'Bensin',
+            priceUnit: '/ hari',
+            supportsSelf: true,
+            supportsDriver: true,
+            active: true,
+          },
+        });
+      } else {
+        // Kategori hanya diselaraskan bila jenisnya berubah, supaya kategori
+        // lama (mis. Mobil Listrik (EV)) tidak tertimpa saat edit biasa.
+        const patch = form.type !== initial.type
+          ? { ...visible, category: CATEGORY_OF_TYPE[form.type] ?? 'Mobil' }
+          : visible;
         await apiJson(`/api/admin/vehicles/${encodeURIComponent(initial.id)}`, { method: 'PATCH', json: patch });
       }
       onSaved();
@@ -95,37 +116,19 @@ export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
     <form onSubmit={submit} className="rounded-2xl border border-emerald-200 bg-emerald-50/30 p-4 space-y-3">
       <h3 className="text-sm font-extrabold text-slate-900">{isNew ? 'Tambah kendaraan' : `Ubah ${initial.name}`}</h3>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {field('id', 'ID (slug)', { required: true, disabled: !isNew, placeholder: 'toyota-innova' })}
-        {field('name', 'Nama', { required: true, maxLength: 120 })}
+        {field('name', 'Nama kendaraan', { required: true, maxLength: 120, placeholder: 'Toyota Innova' })}
         <div>
           <label htmlFor={`${uid}-type`} className={labelCls}>Jenis</label>
           <select id={`${uid}-type`} value={form.type} onChange={set('type')} className={inputCls}>
             <option value="car">Mobil</option><option value="luxury">Mobil mewah</option><option value="motor">Motor</option>
           </select>
         </div>
-        {field('category', 'Kategori (Mobil / Mobil Listrik (EV) / Sewa Motor)', { required: true })}
+        {field('year', 'Tahun', { type: 'number', min: 1990, max: 2100, placeholder: '2024' })}
         {field('price', 'Harga per hari (Rp)', { type: 'number', min: 1000, step: 1000, required: true })}
-        {field('year', 'Tahun')}
-        {field('seats', 'Kursi')}
-        {field('transmission', 'Transmisi')}
-        {field('fuel', 'Bahan bakar')}
-        {field('badge', 'Badge')}
       </div>
-      <div>
-        <label htmlFor={`${uid}-file`} className={labelCls}>Unggah foto (JPG/PNG/WebP, maks 2 MB)</label>
-        <input id={`${uid}-file`} type="file" accept="image/jpeg,image/png,image/webp" onChange={onFile} disabled={uploading} className="text-xs" />
-        {uploading && <p role="status" className="text-[11px] text-slate-500 mt-1 flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Mengunggah…</p>}
-        {uploadError && <p role="alert" className="text-[11px] text-red-600 mt-1">{uploadError}</p>}
-      </div>
-      {field('image', 'atau URL foto utama (https://…)', { type: 'url', pattern: 'https://.*', title: 'URL foto wajib diawali https://' })}
-      {field('fallbackImage', 'URL foto cadangan (opsional, https://…)', { type: 'url', pattern: 'https://.*', title: 'URL foto wajib diawali https://' })}
+      {field('image', 'URL foto utama (https://…)', { type: 'url', pattern: 'https://.*', title: 'URL foto wajib diawali https://' })}
       {form.image && <img src={form.image} alt="Pratinjau foto kendaraan" className="h-24 rounded-xl object-cover border border-slate-200" />}
       {field('description', 'Deskripsi')}
-      <div className="flex flex-wrap gap-4 text-xs font-semibold text-slate-700">
-        <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={form.supportsSelf} onChange={set('supportsSelf')} /> Lepas kunci</label>
-        <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={form.supportsDriver} onChange={set('supportsDriver')} /> Dengan supir</label>
-        <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={form.active} onChange={set('active')} /> Aktif</label>
-      </div>
       <fieldset>
         <legend className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Stok unit per kota (0 = tidak tersedia)</legend>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -147,4 +150,3 @@ export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
     </form>
   );
 }
-
