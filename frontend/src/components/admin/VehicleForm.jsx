@@ -5,16 +5,16 @@ import { inputCls, labelCls } from './shared';
 import { httpsUrlProblem } from '../../lib/validation';
 
 // Form kendaraan admin sengaja ringkas: hanya nama, jenis, tahun, harga per
-// hari, URL foto utama, deskripsi, stok per kota, serta opsi lepas kunci,
+// hari, kursi, URL foto utama, deskripsi, stok per kota, serta opsi lepas kunci,
 // dengan supir, dan status aktif yang ditampilkan.
-// Field lain (slug, kategori, kursi, transmisi, bahan bakar, badge, foto
+// Field lain (slug, kategori, transmisi, bahan bakar, badge, foto
 // cadangan) tidak ditampilkan:
 // - saat tambah, slug dibuat otomatis dari nama dan field lain memakai
 //   nilai default di bawah;
 // - saat ubah, field tersembunyi tidak dikirim sama sekali, sehingga nilai
 //   lama di database tidak tertimpa.
 const EMPTY_VEHICLE = {
-  name: '', type: 'car', year: '', price: 300000, image: '', description: '', stocks: [],
+  name: '', type: 'car', year: '', price: 300000, seats: '5 Kursi', image: '', description: '', stocks: [],
   supportsSelf: true, supportsDriver: true, active: true,
 };
 
@@ -38,6 +38,7 @@ export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
       type: initial.type ?? 'car',
       year: initial.year ?? '',
       price: initial.price ?? '',
+      seats: initial.seats ?? '',
       image: initial.image ?? '',
       description: initial.description ?? '',
       stocks: initial.stocks ?? [],
@@ -70,6 +71,7 @@ export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
       type: form.type,
       year: form.year,
       price: Number(form.price),
+      seats: form.seats.trim(),
       image: form.image,
       description: form.description,
       stocks: form.stocks.filter((s) => s.stock > 0),
@@ -87,7 +89,6 @@ export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
             category: CATEGORY_OF_TYPE[form.type] ?? 'Mobil',
             badge: '',
             badgeColor: 'blue',
-            seats: '',
             transmission: '',
             fuel: 'Bensin',
             priceUnit: '/ hari',
@@ -130,6 +131,7 @@ export default function VehicleForm({ initial, locations, onSaved, onCancel }) {
         </div>
         {field('year', 'Tahun', { type: 'number', min: 1990, max: 2100, placeholder: '2024' })}
         {field('price', 'Harga per hari (Rp)', { type: 'number', min: 1000, step: 1000, required: true })}
+        {field('seats', 'Kursi', { maxLength: 20, placeholder: '5 Kursi' })}
       </div>
       {field('image', 'URL foto utama (https://…)', { type: 'url', pattern: 'https://.*', title: 'URL foto wajib diawali https://' })}
       {form.image && <img src={form.image} alt="Pratinjau foto kendaraan" className="h-24 rounded-xl object-cover border border-slate-200" />}
