@@ -2,12 +2,16 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
-    branches: [main]
+    branches: [main, "feat/**"]
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   quality-check:
@@ -34,6 +38,12 @@ jobs:
 
       - name: Run ESLint
         run: npm run lint
+
+      - name: Run frontend tests
+        run: npm test
+
+      - name: Audit dependencies (high+)
+        run: npm audit --audit-level=high
 
       - name: Build production site
         run: npm run build
@@ -79,11 +89,19 @@ jobs:
       - name: Install backend dependencies
         run: npm ci
 
+      - name: Audit dependencies (high+)
+        run: npm audit --audit-level=high
+
       - name: Run migrations
-        run: npx node-pg-migrate up
+        run: npm run migrate-up
 
       - name: Seed data
         run: npm run seed
 
-      - name: Run tests
-        run: npm test
+      - name: Run tests with coverage threshold
+        run: >-
+          node --experimental-test-coverage
+          --test-coverage-lines=80
+          --test-coverage-branches=65
+          --test-coverage-functions=75
+          --test test/*.test.js
