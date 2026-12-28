@@ -33,6 +33,13 @@ const DEFAULT_ADMIN_PASSWORD_HASH =
  * @param pgm {import('node-pg-migrate').MigrationBuilder}
  */
 export const up = (pgm) => {
+  // Toleran urutan baru: migrasi keamanan yang membuat kolom ini
+  // sekarang bernomor 1804000000000 (jalan sesudah migrasi ini),
+  // jadi di database fresh kolomnya mungkin belum ada.
+  pgm.sql(
+    `ALTER TABLE "daftar_akun"
+       ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT false`
+  );
   pgm.sql(
     `UPDATE "daftar_akun" SET must_change_password = false
       WHERE must_change_password = true`
@@ -43,6 +50,10 @@ export const up = (pgm) => {
  * @param pgm {import('node-pg-migrate').MigrationBuilder}
  */
 export const down = (pgm) => {
+  pgm.sql(
+    `ALTER TABLE "daftar_akun"
+       ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT false`
+  );
   pgm.sql(
     `UPDATE "daftar_akun" SET must_change_password = true
       WHERE LOWER(email) = 'admin'
