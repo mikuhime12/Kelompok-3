@@ -49,7 +49,7 @@ hanya baris yang belum ada yang ditambahkan.
 1. Railway Dashboard → New Project → **Deploy from GitHub repo** →
    pilih repo Kelompok-3. Di service yang terbentuk: Settings →
    **Root Directory: `backend`**. File `backend/railway.json`
-   mengatur build (`npm ci --omit=dev`), start
+   mengatur build (`npm prune --omit=dev`), start
    (`npm run migrate-up && npm start`), dan healthcheck `/readyz`.
    Matikan GitHub auto-deploy service agar deploy satu jalur lewat
    pipeline CD.
