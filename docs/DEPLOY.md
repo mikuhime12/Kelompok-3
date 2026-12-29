@@ -1,216 +1,163 @@
-# Deploy Rent-Go: Vercel (frontend) + Railway (backend) + Supabase (database)
+# Deploy Rent-Go: Vercel (frontend) + Render (backend) + Supabase (database)
 
-Status: **sisi kode siap** (issue #33, Tugas 6/T61). Deploy itu sendiri
-membutuhkan akun Vercel/Railway/Supabase milik pemilik dan pengisian env
-rahasia di dashboard masing-masing — langkah manualnya persis di bawah.
-Jangan klaim ter-deploy sebelum smoke test langkah 6 lulus di URL
-production.
+Panduan deploy production untuk Tugas 6 (T61): setiap merge ke `main`
+ter-deploy otomatis ke cloud publik gratis lewat pipeline CD
+(`.github/workflows/cd.yml`). Langkah di panduan ini membutuhkan akun
+Vercel/Render/Supabase milik pemilik dan pengisian env rahasia di
+dashboard masing-masing — nilai rahasia tidak pernah ditulis di repo
+atau chat.
 
-Target final keputusan pemilik: frontend **Vercel**, backend **Railway**
-(bukan Render; `render.yaml` lama tidak dipakai lagi). Branch yang
-di-deploy production: **`main`**. Urutan penting karena frontend dan
-backend saling butuh URL satu sama lain: backend dulu, lalu frontend,
-lalu perbarui `FRONTEND_ORIGIN` backend.
+Target final keputusan pemilik: frontend **Vercel**, backend **Render**,
+database + storage **Supabase**. Urutan wajib: backend dulu, frontend
+menyusul, lalu kembali ke backend untuk mengisi domain frontend
+(langkah 4).
 
-Kredensial admin bawaan tetap dipakai apa adanya atas keputusan pemilik
-(tanpa pemaksaan ganti password) dan tidak diklaim sudah diamankan;
-ganti password tersedia sebagai opsi sukarela di menu **Ganti Password**.
+## 1. Supabase (database + storage)
 
-## 1. Database + Storage (Supabase)
+1. Pakai project Supabase yang sudah ada (database tim). Ambil
+   connection string di **Project Settings > Database**: pakai
+   **Session pooler** (port 5432). Tambahkan `?sslmode=verify-full`
+   di akhir URL bila belum ada.
+2. Unduh CA database di **Project Settings > Database > SSL
+   Configuration**; isi PEM-nya nanti ke env Render `DB_CA_CERT`
+   (jangan commit file CA).
+3. Pastikan bucket Storage **`vehicle-photos`** ada dan public.
+4. Catat `SUPABASE_URL` (URL project) dan kunci **service_role**
+   (rahasia, hanya env backend Render).
 
-Database Supabase yang sudah dipakai lokal bisa dipakai juga untuk
-production, atau buat project baru khusus production (lebih bersih).
-Bila password database pernah terlihat di screenshot, rotasi dulu di
-dashboard Supabase lalu pakai password baru di semua tempat.
+Migrasi tidak perlu dijalankan manual: start command Render
+(`render.yaml`) menjalankan `npm run migrate-up` sebelum server start.
+Seed awal hanya sekali bila database production masih kosong, dari
+lokal dengan `DATABASE_URL` production di terminal sementara.
 
-1. Project Settings → Database → Connection string: ambil **Session
-   pooler** (port 5432). Tambahkan `?sslmode=verify-full` di akhir —
-   ini nilai `DATABASE_URL`.
-2. Project Settings → Database → SSL Configuration: unduh sertifikat
-   CA, isi PEM-nya ke env Railway `DB_CA_CERT` (jangan commit file CA).
-   Tanpa CA yang cocok koneksi SSL ditolak — itu disengaja.
-   `DB_SSL_ALLOW_NO_VERIFY=true` hanya fallback eksplisit, tidak
-   disarankan untuk production.
-3. Storage → buat bucket `vehicle-photos`, centang **Public bucket**
-   (foto kendaraan memang publik).
-4. Project Settings → API: catat `SUPABASE_URL` dan kunci
-   **service_role** (rahasia, hanya env backend Railway).
+## 2. Backend (Render)
 
-Migrasi tidak perlu dijalankan manual: start command Railway
-(`backend/railway.json`) menjalankan `npm run migrate-up` sebelum
-server start, dan `node-pg-migrate` sudah di `dependencies`. Seed data
-awal sekali saja setelah deploy pertama (dari lokal dengan
-`DATABASE_URL` production di `backend/.env`):
+1. Daftar/masuk [render.com](https://render.com) dengan akun GitHub.
+2. **New > Blueprint**, pilih repo `mikuhime12/Kelompok-3`, branch
+   `main`. Render membaca `render.yaml` di root repo dan membuat Web
+   Service **`rent-go-backend`** (Root Directory `backend`, build
+   `npm ci --omit=dev`, start `npm run migrate-up && npm start`,
+   health check `/readyz`).
+   Alternatif manual: **New > Web Service** dengan pengaturan yang
+   sama persis seperti `render.yaml`.
+3. Catat URL service, bentuknya `https://rent-go-backend-xxxx.onrender.com`.
+4. Isi Environment Variables (yang bertanda `sync: false` di
+   `render.yaml` memang harus diisi manual di dashboard; nilai hanya
+   di dashboard Render, jangan pernah di repo/chat):
 
-```powershell
-cd "C:\Users\MyBook Hype AMD\Downloads\Kelompok-3\backend"
-npm run seed
-```
+   | Nama | Isi |
+   | --- | --- |
+   | `NODE_ENV` | `production` (sudah dari blueprint) |
+   | `DATABASE_URL` | connection string Supabase Session pooler port 5432 + `?sslmode=verify-full` |
+   | `DB_CA_CERT` | isi PEM CA Supabase |
+   | `SESSION_SECRET` | string acak minimal 32 karakter |
+   | `SESSION_SAME_SITE` | `none` (sudah dari blueprint) |
+   | `SESSION_COOKIE_SECURE` | `true` (sudah dari blueprint) |
+   | `TRUST_PROXY` | `1` (sudah dari blueprint) |
+   | `FRONTEND_ORIGIN` | sementara `https://example.invalid`, diperbaiki langkah 4 |
+   | `APP_BASE_URL` | sama seperti `FRONTEND_ORIGIN` |
+   | `SUPABASE_URL` | URL project Supabase |
+   | `SUPABASE_SERVICE_ROLE_KEY` | kunci service_role Supabase |
+   | `SUPABASE_BUCKET` | `vehicle-photos` (sudah dari blueprint) |
+   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | server email untuk verifikasi/reset password |
+   | `MAIL_FROM` | alamat pengirim email |
+   | `SENTRY_DSN` | opsional; kosong = Sentry nonaktif |
+   | `SENTRY_ENVIRONMENT` | `production` (sudah dari blueprint) |
 
-Seed mode production tidak menimpa data yang sudah ada (edit admin
-aman); hanya baris yang belum ada yang ditambahkan.
-
-## 2. Backend (Railway)
-
-1. Daftar/masuk [railway.com](https://railway.com) dengan akun GitHub.
-   Paket trial/free cukup untuk tugas ini; perhatikan sisa kredit.
-2. **New Project** → **Deploy from GitHub repo** → pilih repo
-   `mikuhime12/Kelompok-3`. Bila Railway membuat service otomatis,
-   buka service itu; ganti namanya menjadi **`rent-go-backend`**
-   (nama ini dipakai workflow CD).
-3. Service → **Settings**:
-   - **Root Directory**: `/backend`
-   - **Config-as-code path** (bila diminta): `/backend/railway.json`
-     — file ini mengatur build `npm ci --omit=dev`, start
-     `npm run migrate-up && npm start`, dan healthcheck `/readyz`.
-   - **Networking → Generate Domain** agar dapat URL publik
-     `https://rent-go-backend-xxxx.up.railway.app`. Catat URL ini.
-   - Matikan **auto-deploy** dari integrasi Git untuk branch `main`
-     (Settings → Source), karena pemicu deploy production adalah
-     workflow CD GitHub Actions (langkah 5), supaya tidak deploy ganda.
-4. Service → **Variables**, isi persis nama-nama ini (nilai rahasia
-   hanya di dashboard Railway, jangan pernah di repo/chat):
-
-   | Variabel | Nilai |
-   |---|---|
-   | `NODE_ENV` | `production` |
-   | `DATABASE_URL` | connection string Session pooler langkah 1.1 |
-   | `DB_CA_CERT` | isi PEM CA Supabase langkah 1.2 |
-   | `SESSION_SECRET` | acak ≥ 32 karakter, mis. hasil `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`; placeholder ditolak backend |
-   | `SESSION_SAME_SITE` | `none` |
-   | `SESSION_COOKIE_SECURE` | `true` |
-   | `TRUST_PROXY` | `1` |
-   | `FRONTEND_ORIGIN` | sementara domain Vercel yang direncanakan, diperbaiki persis di langkah 4 |
-   | `APP_BASE_URL` | sama dengan `FRONTEND_ORIGIN` |
-   | `SUPABASE_URL` | langkah 1.4 |
-   | `SUPABASE_SERVICE_ROLE_KEY` | langkah 1.4 (rahasia) |
-   | `SUPABASE_BUCKET` | `vehicle-photos` |
-   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | akun SMTP pengirim; wajib agar verifikasi email/reset password terkirim di production |
-   | `SENTRY_DSN` | opsional; kosong = Sentry no-op |
-   | `SENTRY_ENVIRONMENT` | `production` |
-
-   `SESSION_SAME_SITE=none` + `SESSION_COOKIE_SECURE=true` wajib supaya
-   cookie login tersimpan lintas domain Vercel ↔ Railway (HTTPS).
-   `PORT` jangan diisi — Railway menyuntikkannya sendiri dan backend
+   `SESSION_SAME_SITE=none` + `SESSION_COOKIE_SECURE=true` wajib agar
+   cookie login tersimpan lintas domain Vercel ↔ Render (HTTPS).
+   `PORT` jangan diisi — Render menyuntikkannya sendiri dan backend
    membacanya dari env.
-5. Deploy pertama: klik **Deploy** di dashboard Railway (atau push ke
-   `main` setelah workflow CD aktif). Tunggu healthcheck `/readyz`
-   hijau, lalu verifikasi manual:
-   - `<url-backend>/readyz` → `{"data":{"status":"ready",...}}`
-   - `<url-backend>/` → teks backend aktif
-   - `/healthz` = liveness tanpa database.
-6. Buat **project token** untuk workflow CD: Project → **Settings →
-   Tokens** → buat token untuk environment **production**. Simpan
-   nilainya untuk langkah 5 (jangan ditulis di repo).
+5. Deploy pertama dari dashboard Render, lalu buka
+   `<url-backend>/readyz` — harus `200` (database menjawab).
+6. Ambil **Deploy Hook**: service `rent-go-backend` > **Settings >
+   Deploy Hook**, salin URL-nya. URL ini rahasia; nanti disimpan
+   sebagai secret GitHub `RENDER_DEPLOY_HOOK` (langkah 5).
+7. Matikan auto-deploy Git bawaan Render untuk branch `main`
+   (**Settings > Auto-Deploy: Off**) agar pipeline CD menjadi pemicu
+   tunggal dan tidak ada deploy ganda.
 
 ## 3. Frontend (Vercel)
 
 1. Daftar/masuk [vercel.com](https://vercel.com) dengan akun GitHub.
-2. **Add New → Project** → import repo `mikuhime12/Kelompok-3`.
-3. **Root Directory: `frontend`**, framework Vite (terdeteksi
-   otomatis), production branch = `main`. `VITE_BASE_PATH`
-   dikosongkan (itu hanya untuk GitHub Pages lama).
-4. **Environment Variables** (Production):
+2. **Add New > Project**, import repo `mikuhime12/Kelompok-3`.
+3. **Root Directory: `frontend`**, production branch `main`.
+   `frontend/vercel.json` (rewrite SPA + headers) terbaca otomatis.
+4. Environment Variables (Production):
 
-   | Variabel | Nilai |
-   |---|---|
-   | `VITE_API_URL` | URL backend Railway langkah 2.3 (HTTPS, tanpa `/` di akhir) |
-   | `VITE_WHATSAPP_NUMBER` | opsional; kosong = tombol bantuan disembunyikan |
-   | `VITE_SENTRY_DSN` | opsional; kosong = Sentry frontend no-op |
+   | Nama | Isi |
+   | --- | --- |
+   | `VITE_API_URL` | URL backend Render langkah 2.3 (HTTPS, tanpa `/` di akhir) |
+   | `VITE_WHATSAPP_NUMBER` | opsional, nomor WhatsApp resmi |
+   | `VITE_SENTRY_DSN` | opsional |
 
-   Kosong/bukan HTTPS/localhost pada `VITE_API_URL` membuat aplikasi
-   production menolak request dengan pesan konfigurasi eksplisit.
-   Semua `VITE_*` terlihat publik di browser — jangan isi rahasia.
-5. `frontend/vercel.json` sudah berisi rewrite SPA + security headers,
-   jadi refresh langsung di `/admin` tidak 404.
-6. Klik **Deploy**, catat domain production-nya, mis.
-   `https://rent-go.vercel.app`.
-7. Buat **Deploy Hook**: Project → **Settings → Git → Deploy Hooks**
-   → nama `cd-main`, branch `main` → salin URL hook-nya untuk
-   langkah 5 (URL ini rahasia, perlakukan seperti token).
-8. Matikan auto-deploy production bawaan integrasi Git Vercel untuk
-   branch `main` bila opsinya tersedia (Settings → Git), karena
-   pemicu tunggalnya workflow CD; preview deployment PR boleh tetap
-   menyala.
+5. **Deploy**, catat domain `https://<nama>.vercel.app`.
+6. Buat Deploy Hook: **Settings > Git > Deploy Hooks**, nama
+   `cd-main`, branch `main`, salin URL-nya (rahasia; secret GitHub
+   `VERCEL_DEPLOY_HOOK`).
+7. Matikan auto-deploy production Git untuk `main` bila opsinya ada,
+   agar CD menjadi pemicu tunggal.
 
-## 4. Sambungkan keduanya
+## 4. Sambungkan domain frontend ke backend
 
-1. Di Railway, set `FRONTEND_ORIGIN` dan `APP_BASE_URL` = domain
-   Vercel persis (mis. `https://rent-go.vercel.app`, tanpa path dan
-   tanpa `/` di akhir), lalu redeploy backend. Origin lain ditolak
-   CORS dengan 403.
-2. Bila env Vercel diubah, redeploy frontend (env Vite dibaca saat
-   build).
+1. Di Render, set `FRONTEND_ORIGIN` dan `APP_BASE_URL` = domain Vercel
+   persis (HTTPS, tanpa path, tanpa `/` di akhir).
+2. Redeploy backend (Manual Deploy di dashboard Render, atau picu
+   deploy hook-nya).
+3. Buka domain Vercel: katalog dan peta harus tampil dari API Render.
 
-## 5. Pipeline CD (GitHub Actions) — inti Tugas 6
+## 5. Aktifkan pipeline CD (T61)
 
-Workflow CD yang aktif sekarang masih versi catatan manual. Ganti
-dengan versi pemicu deploy di `docs/ci-usulan/cd.yml`. Muse GitHub
-App tidak punya izin Workflows, jadi pemilik repo menyalinnya manual
-dari checkout lokal branch `main` yang sudah `git pull` terbaru:
+1. GitHub repo > **Settings > Secrets and variables > Actions**,
+   tambahkan dua secret:
 
-```powershell
-cd "C:\Users\MyBook Hype AMD\Downloads\Kelompok-3"
-Copy-Item docs\ci-usulan\cd.yml .github\workflows\cd.yml -Force
-git add .github/workflows/cd.yml
-git commit -m "ci(cd): deploy otomatis ke Railway + Vercel saat push main (T61)"
-git push origin main
-```
+   | Secret | Nilai |
+   | --- | --- |
+   | `RENDER_DEPLOY_HOOK` | URL deploy hook Render langkah 2.6 |
+   | `VERCEL_DEPLOY_HOOK` | URL deploy hook Vercel langkah 3.6 |
 
-Jangan `git add .` (berisiko ikut mem-push `.env`). Push ini sendiri
-langsung memicu run CD pertama.
+2. Salin CD usulan menjadi workflow aktif dari root repo lokal
+   (prompt PowerShell harus berakhir `\Kelompok-3>`):
 
-Lalu simpan rahasia pemicu di GitHub repo → **Settings → Secrets and
-variables → Actions → New repository secret**:
+   ```powershell
+   cd "C:\Users\MyBook Hype AMD\Downloads\Kelompok-3"
+   Copy-Item docs\ci-usulan\cd.yml .github\workflows\cd.yml -Force
+   git add .github/workflows/cd.yml
+   git commit -m "ci(cd): deploy otomatis ke Render + Vercel saat push main (T61)"
+   git push origin main
+   ```
 
-| Secret | Nilai |
-|---|---|
-| `RAILWAY_TOKEN` | project token Railway langkah 2.6 |
-| `VERCEL_DEPLOY_HOOK` | URL deploy hook Vercel langkah 3.7 |
+   Jangan `git add .` (berisiko ikut mem-push `.env`). Push ini
+   memicu run CD pertama: job `Deploy backend ke Render` mem-POST
+   deploy hook Render, lalu job `Deploy frontend ke Vercel` mem-POST
+   deploy hook Vercel. Bila secret kosong, job gagal eksplisit dengan
+   pesan nama secret yang belum diatur.
+3. Cek tab **Actions**: run CD harus hijau kedua job-nya.
+4. Uji siklus T61: buat PR kecil (mis. ubah teks README), merge ke
+   `main`, pastikan run CD hijau dan versi online di Vercel/Render
+   ikut terbarui. Dokumentasikan untuk laporan T61.
 
-Cara kerja pipeline (`on: push: branches: [main]`): job pertama
-men-deploy backend ke Railway dengan Railway CLI
-(`railway up --service rent-go-backend --environment production`),
-job kedua memicu deploy hook Vercel. Bila secret belum diatur, job
-gagal dengan pesan eksplisit — itu disengaja, bukan deploy diam-diam.
+CI (`.github/workflows/ci.yml`) tidak berubah: tetap menguji setiap
+push/PR. CD hanya memicu deploy; build dan test tetap urusan CI dan
+platform hosting.
 
-Uji siklus CD sesuai ketentuan T61: buat PR kecil (mis. ubah teks
-README) → merge ke `main` → tab **Actions** menunjukkan run **CD**
-hijau → versi online di Vercel/Railway ikut terbarui. Dokumentasikan
-siklus ini dengan screenshot untuk laporan T61.
+## 6. Smoke test production
 
-## 6. Smoke test production (wajib sebelum link disebar)
-
-- [ ] Halaman client tampil di domain Vercel; katalog + peta hub
-      (Leaflet/OpenStreetMap) tampil, data dari database cloud.
-- [ ] Register akun baru → email verifikasi sampai → klik tautan →
-      login bisa dan sesi tersimpan (cookie lintas domain bekerja).
-- [ ] Login admin bawaan langsung masuk dashboard `/admin`.
-- [ ] Refresh langsung di `/admin` tidak 404.
-- [ ] Buat booking → muncul di admin → tandai pembayaran → konfirmasi.
-- [ ] Unggah foto mobil dari admin (menguji bucket Supabase).
-- [ ] Ekspor laporan Excel/PDF dari admin.
-- [ ] `<url-backend>/readyz` 200; log Railway menampilkan baris JSON
-      terstruktur dengan `requestId`.
-
-## 7. Sentry (opsional, sisi kode sudah siap)
-
-1. Buat dua project Sentry (platform Node.js dan React/JavaScript),
-   ambil DSN masing-masing. DSN tidak ditulis di repo.
-2. Backend: isi `SENTRY_DSN` di Railway. Frontend: isi
-   `VITE_SENTRY_DSN` di Vercel lalu redeploy.
-3. Kosong/tidak valid = no-op total.
+- [ ] `<url-backend>/readyz` 200; log Render menampilkan baris JSON
+      `server_started` dan `database_connected`.
+- [ ] Domain Vercel: katalog kendaraan + peta hub tampil.
+- [ ] Register -> email verifikasi masuk -> login client berhasil.
+- [ ] Login admin mengarah ke `/admin`; refresh `/admin` tidak 404.
+- [ ] Booking client muncul di dashboard admin; status pembayaran
+      bisa diubah admin.
+- [ ] Unggah foto kendaraan dari form admin tampil di katalog.
+- [ ] Ekspor laporan admin (Excel/PDF) berfungsi.
 
 ## Catatan
 
-- Railway free/trial berbasis kredit; service bisa berhenti bila
-  kredit habis — pantau pemakaian di dashboard sebelum demo.
-- Rate limit backend in-memory: konsisten untuk satu instance
-  (keadaan saat ini). Bila diskalakan >1 instance, pindahkan counter
-  ke penyimpanan bersama — lihat `docs/OPERASIONAL.md`.
-- Rollback: Railway/Vercel menyimpan deployment sebelumnya
-  (Rollback/Redeploy di dashboard). Migrasi database tidak otomatis
-  mundur; periksa perubahan skema sebelum deploy yang memuat migrasi
-  baru.
-- `render.yaml` di root adalah konfigurasi target lama (Render) dan
-  tidak dipakai pada target Vercel + Railway ini.
+- Render free tier: service tidur setelah idle; request pertama bisa
+  lambat (cold start) — normal untuk demo/tugas.
+- Rollback: Render/Vercel menyimpan deployment sebelumnya; rollback
+  dari dashboard masing-masing bila versi baru bermasalah.
+- `render.yaml` adalah sumber konfigurasi backend; ubah di repo,
+  bukan hanya di dashboard, agar konsisten.
