@@ -1,6 +1,6 @@
 # Blueprint Render untuk backend Rent-Go (Kelompok-3), issue #33/#48.
 # Cara pakai: Render Dashboard > New > Blueprint > pilih repo ini,
-# branch feat/perbarui-fe (atau branch deploy final pilihan tim).
+# branch main (branch deploy final).
 # Nilai env bertanda sync: false diisi manual di dashboard Render;
 # JANGAN pernah menulis nilai rahasia di file ini.
 # Panduan lengkap + urutan langkah: docs/DEPLOY.md
