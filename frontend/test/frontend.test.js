@@ -26,9 +26,9 @@ test('routing: base path sub-path (GitHub Pages) bolak-balik', () => {
   assert.equal(withBase('/admin', '/'), '/admin');
 });
 
-// --- VITE_API_URL production ---
+// --- VITE_API_BASE_URL production ---
 test('apiConfig: production kosong/localhost/http ditolak eksplisit', () => {
-  assert.match(resolveApiBaseUrl({ viteApiUrl: '', isProd: true }).configError, /VITE_API_URL/);
+  assert.match(resolveApiBaseUrl({ viteApiUrl: '', isProd: true }).configError, /VITE_API_BASE_URL/);
   assert.match(resolveApiBaseUrl({ viteApiUrl: 'http://localhost:3000', isProd: true }).configError, /localhost/);
   assert.match(resolveApiBaseUrl({ viteApiUrl: 'http://api.example.com', isProd: true }).configError, /HTTPS/);
   assert.equal(resolveApiBaseUrl({ viteApiUrl: 'https://api.example.com/', isProd: true }).baseUrl, 'https://api.example.com');
