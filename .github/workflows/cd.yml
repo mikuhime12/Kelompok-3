@@ -1,20 +1,33 @@
-# Workflow CD Rent-Go (Tugas 6 / T61, issue #33).
-# File ini di docs/ci-usulan/ BELUM aktif. Pemilik repo menyalinnya manual
-# ke .github/workflows/cd.yml (Muse GitHub App tidak punya izin Workflows)
-# — perintah persis di docs/ci-usulan/README.md dan docs/DEPLOY.md.
+# Pipeline CD Rent-Go (Tugas 6 / Ind. 3.3): setiap push ke main yang
+# lolos verifikasi langsung memicu deployment production:
+#   1. frontend di-build produksi (npm run build) dengan URL API cloud,
+#   2. backend di-deploy ke Render lewat Deploy Hook,
+#   3. frontend di-deploy ke Vercel lewat Deploy Hook,
+#   4. smoke test URL publik (frontend + /readyz backend).
 #
-# Cara kerja: setiap push ke main (termasuk merge PR) memicu deploy
-# production otomatis:
-#   1. Backend -> Render, lewat Deploy Hook service Render.
-#   2. Frontend -> Vercel, lewat Deploy Hook production branch main.
-# Rahasia yang wajib ada di Settings > Secrets and variables > Actions:
-#   RENDER_DEPLOY_HOOK  URL deploy hook Render (Settings service backend)
-#   VERCEL_DEPLOY_HOOK  URL deploy hook Vercel untuk branch main
-# Nilai rahasia TIDAK boleh ditulis di file ini.
+# Konfigurasi SEKALI di GitHub repo > Settings > Secrets and variables
+# > Actions (JANGAN tulis nilai aslinya di repo):
+#   Secrets:
+#     RAILWAY_TOKEN           Railway > Project > Settings > Tokens
+#                             (project token, rahasia).
+#   Variables tambahan:
+#     RAILWAY_SERVICE_ID      Railway > service backend > Settings >
+#                             Service ID.
+#     VERCEL_DEPLOY_HOOK_URL  Vercel > project frontend > Settings >
+#                             Git > Deploy Hooks (branch: main).
+#   Variables:
+#     VITE_API_BASE_URL       URL HTTPS backend Railway, mis.
+#                             https://rent-go-backend.up.railway.app
+#                             (nama lama VITE_API_URL juga diterima).
+#     BACKEND_PUBLIC_URL      URL publik backend (biasanya sama dengan
+#                             VITE_API_BASE_URL), untuk smoke test.
+#     FRONTEND_PUBLIC_URL     URL publik frontend Vercel, mis.
+#                             https://rent-go.vercel.app
+# Bila secret/variable di atas belum diisi, job terkait GAGAL dengan
+# pesan eksplisit (bukan hijau palsu tanpa deploy).
 #
-# Catatan: matikan auto-deploy bawaan integrasi Git di Render dan Vercel
-# untuk branch main agar tidak terjadi deploy ganda; pipeline inilah
-# pemicu tunggalnya (lihat docs/DEPLOY.md langkah 5).
+# Matikan GitHub auto-deploy di Railway service agar deploy satu
+# jalur lewat CD ini. Panduan lengkap: docs/DEPLOY.md.
 
 name: CD
 
@@ -31,37 +44,113 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy-backend-render:
-    name: Deploy backend ke Render
+  verify-frontend:
+    name: Build produksi frontend
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || vars.VITE_API_URL }}
     steps:
-      - name: Picu deploy hook Render
-        env:
-          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Pastikan URL API production terisi
         run: |
-          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
-            echo "::error::Secret RENDER_DEPLOY_HOOK belum diatur di Settings > Secrets and variables > Actions."
+          if [ -z "$VITE_API_BASE_URL" ]; then
+            echo "::error::Variable VITE_API_BASE_URL belum diisi (Settings > Secrets and variables > Actions > Variables). Isi URL HTTPS backend Railway, bukan localhost."
             exit 1
           fi
-          curl --fail --show-error --silent --retry 3 --retry-all-errors \
-            --request POST "$RENDER_DEPLOY_HOOK"
-          echo "Deploy backend terpicu ke Render (service rent-go-backend)."
+          case "$VITE_API_BASE_URL" in
+            https://*) ;;
+            *) echo "::error::VITE_API_BASE_URL wajib HTTPS: $VITE_API_BASE_URL"; exit 1 ;;
+          esac
 
-  deploy-frontend-vercel:
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run frontend tests
+        run: npm test
+
+      - name: Build production site
+        run: npm run build
+
+  deploy-backend:
+    name: Deploy backend ke Railway
+    runs-on: ubuntu-latest
+    needs: verify-frontend
+    environment: production
+    container: ghcr.io/railwayapp/cli:latest
+    env:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Deploy backend dengan Railway CLI
+        working-directory: backend
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ] || [ -z "$RAILWAY_SERVICE_ID" ]; then
+            echo "::error::Secret RAILWAY_TOKEN dan variable RAILWAY_SERVICE_ID wajib diisi (Railway > Project > Settings > Tokens; service > Settings > Service ID)."
+            exit 1
+          fi
+          railway up --service "$RAILWAY_SERVICE_ID" --ci
+          echo "Railway deploy selesai untuk commit $GITHUB_SHA."
+
+  deploy-frontend:
     name: Deploy frontend ke Vercel
     runs-on: ubuntu-latest
-    needs: deploy-backend-render
+    needs: deploy-backend
+    environment: production
+    env:
+      VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
     steps:
-      - name: Picu deploy hook Vercel
-        env:
-          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+      - name: Picu Vercel Deploy Hook
         run: |
-          if [ -z "$VERCEL_DEPLOY_HOOK" ]; then
-            echo "::error::Secret VERCEL_DEPLOY_HOOK belum diatur di Settings > Secrets and variables > Actions."
+          if [ -z "$VERCEL_DEPLOY_HOOK_URL" ]; then
+            echo "::error::Secret VERCEL_DEPLOY_HOOK_URL belum diisi. Buat di Vercel > project frontend > Settings > Git > Deploy Hooks (branch main), simpan sebagai Actions secret."
             exit 1
           fi
-          curl --fail --show-error --silent --retry 3 --retry-all-errors \
-            --request POST "$VERCEL_DEPLOY_HOOK"
-          echo "Deploy frontend terpicu ke Vercel (production, branch main)."
+          curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 10 \
+            -X POST "$VERCEL_DEPLOY_HOOK_URL" > /dev/null
+          echo "Vercel deploy terpicu untuk commit $GITHUB_SHA."
 
-
+  smoke-test:
+    name: Smoke test URL publik
+    runs-on: ubuntu-latest
+    needs: [deploy-backend, deploy-frontend]
+    env:
+      BACKEND_PUBLIC_URL: ${{ vars.BACKEND_PUBLIC_URL || vars.VITE_API_BASE_URL || vars.VITE_API_URL }}
+      FRONTEND_PUBLIC_URL: ${{ vars.FRONTEND_PUBLIC_URL }}
+    steps:
+      - name: Cek backend /readyz dan halaman frontend
+        run: |
+          if [ -z "$BACKEND_PUBLIC_URL" ] || [ -z "$FRONTEND_PUBLIC_URL" ]; then
+            echo "::error::Variable BACKEND_PUBLIC_URL dan FRONTEND_PUBLIC_URL wajib diisi untuk smoke test URL publik."
+            exit 1
+          fi
+          echo "Menunggu backend siap: $BACKEND_PUBLIC_URL/readyz"
+          curl --fail --silent --show-error \
+            --retry 18 --retry-delay 10 --retry-all-errors \
+            --max-time 15 \
+            "$BACKEND_PUBLIC_URL/readyz" > /dev/null
+          echo "Backend ready."
+          echo "Menunggu frontend terbit: $FRONTEND_PUBLIC_URL"
+          curl --fail --silent --show-error \
+            --retry 18 --retry-delay 10 --retry-all-errors \
+            --max-time 15 \
+            "$FRONTEND_PUBLIC_URL" > /dev/null
+          echo "Frontend online. CD selesai untuk commit $GITHUB_SHA."
