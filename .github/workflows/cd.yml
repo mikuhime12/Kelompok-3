@@ -1,20 +1,67 @@
+# Workflow CD Rent-Go (Tugas 6 / T61, issue #33).
+# File ini di docs/ci-usulan/ BELUM aktif. Pemilik repo menyalinnya manual
+# ke .github/workflows/cd.yml (Muse GitHub App tidak punya izin Workflows)
+# — perintah persis di docs/ci-usulan/README.md dan docs/DEPLOY.md.
+#
+# Cara kerja: setiap push ke main (termasuk merge PR) memicu deploy
+# production otomatis:
+#   1. Backend -> Render, lewat Deploy Hook service Render.
+#   2. Frontend -> Vercel, lewat Deploy Hook production branch main.
+# Rahasia yang wajib ada di Settings > Secrets and variables > Actions:
+#   RENDER_DEPLOY_HOOK  URL deploy hook Render (Settings service backend)
+#   VERCEL_DEPLOY_HOOK  URL deploy hook Vercel untuk branch main
+# Nilai rahasia TIDAK boleh ditulis di file ini.
+#
+# Catatan: matikan auto-deploy bawaan integrasi Git di Render dan Vercel
+# untuk branch main agar tidak terjadi deploy ganda; pipeline inilah
+# pemicu tunggalnya (lihat docs/DEPLOY.md langkah 5).
 
 name: CD
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
 jobs:
-  deploy-note:
-    name: Deploy via Vercel + Render (bukan GitHub Pages)
+  deploy-backend-render:
+    name: Deploy backend ke Render
     runs-on: ubuntu-latest
     steps:
-      - name: Catatan deploy
+      - name: Picu deploy hook Render
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
-          echo "Frontend: Vercel Git integration (Root Directory: frontend)."
-          echo "Backend: Render Blueprint (render.yaml di root repo)."
-          echo "Panduan lengkap: docs/DEPLOY.md"
-          echo "Workflow ini sengaja tidak men-deploy apa pun."
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "::error::Secret RENDER_DEPLOY_HOOK belum diatur di Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          curl --fail --show-error --silent --retry 3 --retry-all-errors \
+            --request POST "$RENDER_DEPLOY_HOOK"
+          echo "Deploy backend terpicu ke Render (service rent-go-backend)."
+
+  deploy-frontend-vercel:
+    name: Deploy frontend ke Vercel
+    runs-on: ubuntu-latest
+    needs: deploy-backend-render
+    steps:
+      - name: Picu deploy hook Vercel
+        env:
+          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$VERCEL_DEPLOY_HOOK" ]; then
+            echo "::error::Secret VERCEL_DEPLOY_HOOK belum diatur di Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          curl --fail --show-error --silent --retry 3 --retry-all-errors \
+            --request POST "$VERCEL_DEPLOY_HOOK"
+          echo "Deploy frontend terpicu ke Vercel (production, branch main)."
+
+

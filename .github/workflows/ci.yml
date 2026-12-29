@@ -1,3 +1,13 @@
+# USULAN workflow CI (#48) — file ini BELUM aktif.
+# Muse GitHub App tidak punya izin Workflows, jadi file ini harus disalin
+# manual oleh pemilik repo ke .github/workflows/ci.yml (lihat README.md
+# di folder ini untuk perintah persisnya).
+#
+# Perbedaan dari ci.yml lama:
+# - Berjalan di push SEMUA branch (branch fitur teruji sebelum PR) dan
+#   pull request ke main/feat/*.
+# - Frontend: lint + npm test + build + npm audit.
+# - Backend: migrasi + seed + tes dengan coverage threshold + npm audit.
 name: CI
 
 on:
@@ -99,6 +109,9 @@ jobs:
         run: npm run seed
 
       - name: Run tests with coverage threshold
+        # Ambang di bawah capaian terukur 23 Des 2026 (baris 87%, cabang
+        # 71%, fungsi 85% dengan DB tes) agar regresi besar tertangkap
+        # tanpa membuat CI rapuh.
         run: >-
           node --experimental-test-coverage
           --test-coverage-lines=80
