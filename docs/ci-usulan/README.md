@@ -1,48 +1,50 @@
 # Usulan Workflow CI/CD — Menunggu Push Manual Pemilik Repo
 
 Muse GitHub App **tidak memiliki izin Workflows**, jadi file di folder
-ini belum aktif. Dependabot (`.github/dependabot.yml`) bukan workflow dan
-sudah di-push langsung.
+ini belum aktif sampai pemilik repo menyalinnya ke `.github/workflows/`.
+Dependabot (`.github/dependabot.yml`) bukan workflow dan sudah aktif.
+Panduan deploy lengkap (Vercel + Railway): `docs/DEPLOY.md`.
 
-## Yang harus dilakukan pemilik repo (persis)
+## CI (sudah aktif)
 
-Dari checkout lokal branch `feat/perbarui-fe` yang sudah `git pull`
-terbaru:
+`ci.yml` di folder ini sudah disalin ke `.github/workflows/ci.yml` dan
+berjalan (push semua branch + PR ke `main`/`feat/**`; frontend lint +
+`npm test` + build + `npm audit --audit-level=high`; backend migrasi +
+seed + tes dengan coverage threshold + `npm audit --audit-level=high`).
+
+## CD (Tugas 6 / T61 — salin manual)
+
+`cd.yml` di folder ini adalah pipeline Continuous Deployment: setiap
+push ke `main` men-deploy backend ke **Railway** (Railway CLI +
+project token) lalu memicu **Deploy Hook Vercel** untuk frontend.
+Versi CD yang aktif sekarang masih catatan manual dan harus diganti.
+
+Prasyarat: project Railway + Vercel sudah dibuat dan env production
+terisi (lihat `docs/DEPLOY.md` langkah 1–4), serta dua secret tersimpan
+di GitHub **Settings → Secrets and variables → Actions**:
+`RAILWAY_TOKEN` dan `VERCEL_DEPLOY_HOOK`. Nilai rahasia tidak boleh
+ditulis di file workflow.
+
+Dari checkout lokal branch `main` yang sudah `git pull` terbaru:
 
 ```powershell
 # Windows PowerShell, dari root repo
-Copy-Item docs\ci-usulan\ci.yml .github\workflows\ci.yml -Force
+cd "C:\Users\MyBook Hype AMD\Downloads\Kelompok-3"
 Copy-Item docs\ci-usulan\cd.yml .github\workflows\cd.yml -Force
-git add .github/workflows/ci.yml .github/workflows/cd.yml
-git commit -m "ci: jalankan CI di branch fitur, test FE, coverage, audit; hentikan deploy Pages (#48, #33)"
-git push origin feat/perbarui-fe
+git add .github/workflows/cd.yml
+git commit -m "ci(cd): deploy otomatis ke Railway + Vercel saat push main (T61)"
+git push origin main
 ```
 
-```bash
-# Linux/macOS, dari root repo
-cp docs/ci-usulan/ci.yml .github/workflows/ci.yml
-cp docs/ci-usulan/cd.yml .github/workflows/cd.yml
-git add .github/workflows/ci.yml .github/workflows/cd.yml
-git commit -m "ci: jalankan CI di branch fitur, test FE, coverage, audit; hentikan deploy Pages (#48, #33)"
-git push origin feat/perbarui-fe
-```
-
-Jangan `git add .` (berisiko ikut mem-push `.env`).
-
-## Isi usulan
-
-- `ci.yml`: push semua branch + PR ke `main`/`feat/**`; frontend
-  lint + `npm test` + build + `npm audit --audit-level=high`; backend
-  migrasi + seed + tes dengan coverage threshold (baris 80%, cabang 65%,
-  fungsi 75% — di bawah capaian terukur 87/71/85% pada 23 Des 2026) +
-  `npm audit --audit-level=high`.
-- `cd.yml`: menghentikan deploy GitHub Pages otomatis. Deploy production
-  lewat integrasi Git Vercel + Render Blueprint (`docs/DEPLOY.md`).
+Jangan `git add .` (berisiko ikut mem-push `.env`). Push commit ini
+langsung memicu run CD pertama di tab **Actions**.
 
 ## Setelah push manual
 
-1. Buka tab **Actions** — workflow CI harus jalan untuk commit tersebut
-   dan kedua job hijau (`Lint and build`, `Backend unit + integration tests`).
-2. Bila `npm audit` gagal karena kerentanan high baru, perbarui dependensi
-   terkait (Dependabot akan membuka PR mingguan) lalu ulangi.
-3. Komentari issue #48 bahwa workflow sudah aktif agar issue bisa ditutup.
+1. Buka tab **Actions** — run **CD** harus hijau kedua job-nya
+   (`Deploy backend ke Railway`, `Deploy frontend ke Vercel`).
+2. Bila job gagal karena secret kosong, isi secret-nya lalu
+   **Re-run jobs**; pesan errornya menyebut secret yang kurang.
+3. Verifikasi URL production Vercel + `<url-backend>/readyz`, lalu
+   uji siklus CD dengan PR kecil ke `main` (ketentuan T61) dan
+   screenshot buktinya untuk laporan.
