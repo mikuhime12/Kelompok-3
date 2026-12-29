@@ -2,7 +2,8 @@ import { resolveApiBaseUrl } from './apiConfig';
 import { isSessionExpiredResponse, notifySessionExpired } from './authEvents';
 
 const { baseUrl: API_BASE_URL, configError: API_CONFIG_ERROR } = resolveApiBaseUrl({
-  viteApiUrl: import.meta.env.VITE_API_URL,
+  // Nama sesuai brief Tugas 6; VITE_API_URL adalah alias lama.
+  viteApiUrl: import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL,
   isProd: import.meta.env.PROD,
 });
 if (API_CONFIG_ERROR) console.error(`[Rent-Go] ${API_CONFIG_ERROR}`);
