@@ -1,50 +1,51 @@
 # Usulan Workflow CI/CD — Menunggu Push Manual Pemilik Repo
 
 Muse GitHub App **tidak memiliki izin Workflows**, jadi file di folder
-ini belum aktif sampai pemilik repo menyalinnya ke `.github/workflows/`.
-Dependabot (`.github/dependabot.yml`) bukan workflow dan sudah aktif.
-Panduan deploy lengkap (Vercel + Render): `docs/DEPLOY.md`.
+ini belum aktif. Dependabot (`.github/dependabot.yml`) bukan workflow dan
+sudah di-push langsung.
 
-## CI (sudah aktif)
+## Yang harus dilakukan pemilik repo (persis)
 
-`ci.yml` di folder ini sudah disalin ke `.github/workflows/ci.yml` dan
-berjalan (push semua branch + PR ke `main`/`feat/**`; frontend lint +
-`npm test` + build + `npm audit --audit-level=high`; backend migrasi +
-seed + tes dengan coverage threshold + `npm audit --audit-level=high`).
-
-## CD (Tugas 6 / T61 — salin manual)
-
-`cd.yml` di folder ini adalah pipeline Continuous Deployment: setiap
-push ke `main` men-deploy backend ke **Render** (Deploy Hook service Render) lalu
-memicu **Deploy Hook Vercel** untuk frontend.
-Versi CD yang aktif sekarang masih catatan manual dan harus diganti.
-
-Prasyarat: service Render + project Vercel sudah dibuat dan env production
-terisi (lihat `docs/DEPLOY.md` langkah 1–4), serta dua secret tersimpan
-di GitHub **Settings → Secrets and variables → Actions**:
-`RENDER_DEPLOY_HOOK` dan `VERCEL_DEPLOY_HOOK`. Nilai rahasia tidak boleh
-ditulis di file workflow.
-
-Dari checkout lokal branch `main` yang sudah `git pull` terbaru:
+Dari checkout lokal branch `feat/perbarui-fe` yang sudah `git pull`
+terbaru:
 
 ```powershell
 # Windows PowerShell, dari root repo
-cd "C:\Users\MyBook Hype AMD\Downloads\Kelompok-3"
+Copy-Item docs\ci-usulan\ci.yml .github\workflows\ci.yml -Force
 Copy-Item docs\ci-usulan\cd.yml .github\workflows\cd.yml -Force
-git add .github/workflows/cd.yml
-git commit -m "ci(cd): deploy otomatis ke Render + Vercel saat push main (T61)"
-git push origin main
+git add .github/workflows/ci.yml .github/workflows/cd.yml
+git commit -m "ci: jalankan CI di branch fitur, test FE, coverage, audit; hentikan deploy Pages (#48, #33)"
+git push origin feat/perbarui-fe
 ```
 
-Jangan `git add .` (berisiko ikut mem-push `.env`). Push commit ini
-langsung memicu run CD pertama di tab **Actions**.
+```bash
+# Linux/macOS, dari root repo
+cp docs/ci-usulan/ci.yml .github/workflows/ci.yml
+cp docs/ci-usulan/cd.yml .github/workflows/cd.yml
+git add .github/workflows/ci.yml .github/workflows/cd.yml
+git commit -m "ci: jalankan CI di branch fitur, test FE, coverage, audit; hentikan deploy Pages (#48, #33)"
+git push origin feat/perbarui-fe
+```
+
+Jangan `git add .` (berisiko ikut mem-push `.env`).
+
+## Isi usulan
+
+- `ci.yml`: push semua branch + PR ke `main`/`feat/**`; frontend
+  lint + `npm test` + build + `npm audit --audit-level=high`; backend
+  migrasi + seed + tes dengan coverage threshold (baris 80%, cabang 65%,
+  fungsi 75% — di bawah capaian terukur 87/71/85% pada 23 Des 2026) +
+  `npm audit --audit-level=high`.
+- `cd.yml`: push ke `main` -> build produksi frontend -> deploy
+  backend Railway + frontend Vercel via Deploy Hook -> smoke test
+  URL publik (`docs/DEPLOY.md` bagian 7). Butuh Actions secrets
+  `RAILWAY_TOKEN`/`VERCEL_DEPLOY_HOOK_URL` dan variables
+  `VITE_API_BASE_URL`/`BACKEND_PUBLIC_URL`/`FRONTEND_PUBLIC_URL`.
 
 ## Setelah push manual
 
-1. Buka tab **Actions** — run **CD** harus hijau kedua job-nya
-   (`Deploy backend ke Render`, `Deploy frontend ke Vercel`).
-2. Bila job gagal karena secret kosong, isi secret-nya lalu
-   **Re-run jobs**; pesan errornya menyebut secret yang kurang.
-3. Verifikasi URL production Vercel + `<url-backend>/readyz`, lalu
-   uji siklus CD dengan PR kecil ke `main` (ketentuan T61) dan
-   screenshot buktinya untuk laporan.
+1. Buka tab **Actions** — workflow CI harus jalan untuk commit tersebut
+   dan kedua job hijau (`Lint and build`, `Backend unit + integration tests`).
+2. Bila `npm audit` gagal karena kerentanan high baru, perbarui dependensi
+   terkait (Dependabot akan membuka PR mingguan) lalu ulangi.
+3. Komentari issue #48 bahwa workflow sudah aktif agar issue bisa ditutup.
