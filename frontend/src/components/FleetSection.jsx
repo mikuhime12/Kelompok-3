@@ -21,15 +21,15 @@ export default function FleetSection({
   const getBadgeStyle = (badgeColor) => {
     switch (badgeColor) {
       case 'emerald':
-        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        return 'bg-emerald-600/90 text-white border-white/25';
       case 'purple':
-        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        return 'bg-emerald-600/90 text-white border-white/25';
       case 'amber':
-        return 'bg-amber-50 text-amber-800 border-amber-200';
+        return 'bg-amber-500/95 text-slate-950 border-white/25';
       case 'blue':
-        return 'bg-blue-50 text-blue-700 border-blue-200';
+        return 'bg-blue-600/90 text-white border-white/25';
       default:
-        return 'bg-slate-50 text-slate-700 border-slate-200';
+        return 'bg-slate-800/85 text-white border-white/25';
     }
   };
 
@@ -157,7 +157,7 @@ export default function FleetSection({
                     <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border shadow-sm backdrop-blur-sm ${getBadgeStyle(car.badgeColor)}`}>
                       {car.badge}
                     </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/90 text-slate-700 border border-white/60 shadow-sm backdrop-blur-sm">
+                    <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-slate-900/80 text-white border border-white/25 shadow-sm backdrop-blur-sm">
                       Tahun {car.year}
                     </span>
                   </div>
