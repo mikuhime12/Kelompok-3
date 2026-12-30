@@ -141,7 +141,7 @@ export default function BookingModal({ vehicle, isOpen, onClose, search, locatio
               <div className="flex justify-between gap-3"><dt className="text-slate-500">No. Pesanan</dt><dd className="font-mono text-[10px] text-slate-700 break-all text-right">{booking.id}</dd></div>
             </dl>
             {user ? (
-              <p className="text-xs text-slate-500">Pantau status dan batalkan pesanan lewat menu <b>Historis</b>. Tim Rent-Go akan menghubungi WhatsApp Anda.</p>
+              <p className="text-xs text-slate-500">Pantau status dan batalkan pesanan lewat menu <b>Historis</b>. Tim FoxRent akan menghubungi WhatsApp Anda.</p>
             ) : booking.accessToken ? (
               <div className="text-xs text-left text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
                 <p>Anda memesan tanpa akun. <b>Simpan nomor pesanan dan kode akses</b> ini; kode tidak ditampilkan lagi.</p>

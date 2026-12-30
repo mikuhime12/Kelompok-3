@@ -241,7 +241,7 @@ export function printTransactionsReport(report) {
     })
     .join('');
   win.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8">
-<title>Laporan Transaksi Rent-Go</title>
+<title>Laporan Transaksi FoxRent</title>
 <style>
   @page { size: A4 landscape; margin: 12mm; }
   body { font-family: "Plus Jakarta Sans", Arial, sans-serif; color: #171520; font-size: 10px; }
@@ -255,7 +255,7 @@ export function printTransactionsReport(report) {
   td.num { text-align: right; white-space: nowrap; }
   tr:nth-child(even) td { background: #f4f5ef; }
 </style></head><body>
-<h1>Laporan Transaksi Rent-Go</h1>
+<h1>Laporan Transaksi FoxRent</h1>
 <p class="sub">Dibuat ${escapeXml(formatDateTime(report.generatedAt))} · ${report.summary.transactions} transaksi${report.meta?.truncated ? ` · <b>TERPOTONG: ${report.rows.length} dari ${report.meta.total} baris</b>` : ''}</p>
 <div class="summary">
   <div>Pendapatan<b>${escapeXml(formatRupiah(report.summary.revenue))}</b></div>

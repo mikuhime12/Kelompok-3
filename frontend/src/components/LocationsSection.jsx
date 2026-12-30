@@ -64,7 +64,7 @@ export default function LocationsSection({ onSelectHub }) {
           JANGKAUAN LUAS LAYANAN
         </span>
         <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-          Lokasi Rental Rent-Go
+          Lokasi Rental FoxRent
         </h2>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
           Semua hub dalam satu peta. Klik pin atau kartu kota untuk melihat lokasinya,

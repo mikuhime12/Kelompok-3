@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { ArrowRight, CarFront, Eye, EyeOff, KeyRound, Mail, Moon, Sun, X } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, KeyRound, Mail, Moon, Sun, X } from 'lucide-react';
 import { apiJson } from '../lib/api';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { validateAuthForm } from '../lib/validation';
@@ -105,8 +105,8 @@ export default function LoginScreen({
   };
 
   const titles = {
-    login: ['Selamat datang', 'Masuk ke Rent-Go', 'Masuk untuk melanjutkan ke layanan rental kendaraan.'],
-    register: ['Mulai perjalananmu', 'Buat akun Rent-Go', 'Daftar lalu verifikasi email Anda untuk mulai menggunakan layanan rental kendaraan.'],
+    login: ['Selamat datang', 'Masuk ke FoxRent', 'Masuk untuk melanjutkan ke layanan rental kendaraan.'],
+    register: ['Mulai perjalananmu', 'Buat akun FoxRent', 'Daftar lalu verifikasi email Anda untuk mulai menggunakan layanan rental kendaraan.'],
     forgot: ['Lupa password', 'Reset password', 'Masukkan email akun Anda; tautan reset password akan dikirim ke email tersebut.'],
     reset: ['Reset password', 'Buat password baru', 'Masukkan password baru untuk akun Anda.'],
   };
@@ -145,17 +145,18 @@ export default function LoginScreen({
           />
           <div className="absolute inset-0 bg-gradient-to-br from-[#173c35]/95 via-[#173c35]/70 to-[#173c35]/20" />
           <div className="relative flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-[#d5f36a] text-[#173c35] flex items-center justify-center">
-              <CarFront className="w-6 h-6" />
-            </div>
-            <span className="text-2xl font-black">Rent-Go</span>
+            <img src="/foxrent-logo.svg" alt="Logo FoxRent" className="w-14 h-14 object-contain" />
+            <span className="flex flex-col">
+              <span className="text-2xl font-black leading-tight">FoxRent</span>
+              <span className="text-[9px] font-bold tracking-widest text-white/70 uppercase">Rental Kendaraan</span>
+            </span>
           </div>
           <div className="relative max-w-md py-10 lg:py-0">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#d5f36a] mb-4">Rental mobil & motor</p>
             <h1 className="text-4xl sm:text-5xl font-extrabold leading-tight mb-4">Perjalananmu, pilih kendaraanmu.</h1>
             <p className="text-sm text-white/75 leading-relaxed">Temukan kendaraan yang pas untuk jalan hari ini. Masuk untuk melihat armada dan mulai menyewa.</p>
           </div>
-          <p className="relative text-xs text-white/55">© 2026 Rent-Go</p>
+          <p className="relative text-xs text-white/55">© 2026 FoxRent</p>
         </section>
 
         <section className="p-7 sm:p-12 lg:p-14 flex flex-col justify-center">

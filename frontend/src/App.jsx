@@ -301,7 +301,7 @@ export default function App() {
           <p className="text-5xl font-extrabold text-[#173c35] dark:text-[#d5f36a]">404</p>
           <h1 className="text-xl font-extrabold text-slate-900">Halaman tidak ditemukan</h1>
           <p className="text-sm text-slate-500">
-            Alamat <span className="font-mono break-all">{route}</span> tidak ada di Rent-Go.
+            Alamat <span className="font-mono break-all">{route}</span> tidak ada di FoxRent.
           </p>
           <button
             type="button"

@@ -15,7 +15,7 @@ import { Badge } from '../components/admin/ui';
 const SECTIONS = [
   {
     id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, permission: 'dashboard.view',
-    title: 'Dashboard', description: 'Ringkasan data penting, grafik, dan aktivitas terbaru Rent-Go.',
+    title: 'Dashboard', description: 'Ringkasan data penting, grafik, dan aktivitas terbaru FoxRent.',
   },
   {
     id: 'pengguna', label: 'Pengguna', icon: Users, permission: 'users.view',
@@ -80,7 +80,7 @@ export default function AdminPage({
             <LayoutDashboard className="w-7 h-7" />
           </span>
           <div>
-            <h1 className="text-xl font-extrabold text-slate-900">Halaman Admin Rent-Go</h1>
+            <h1 className="text-xl font-extrabold text-slate-900">Halaman Admin FoxRent</h1>
             <p className="text-sm text-slate-500 mt-1">Silakan login dengan akun admin untuk melanjutkan.</p>
           </div>
           <div className="flex justify-center gap-2">
@@ -106,11 +106,9 @@ export default function AdminPage({
         <div className={`px-5 py-5 flex items-center gap-3 border-b ${
           isDarkMode ? 'border-white/10' : 'border-emerald-100'
         }`}>
-          <span className="w-10 h-10 rounded-2xl bg-[#173c35] text-[#d5f36a] flex items-center justify-center flex-shrink-0">
-            <CarFront className="w-5 h-5" />
-          </span>
+          <img src="/foxrent-logo.svg" alt="Logo FoxRent" className="w-12 h-12 object-contain flex-shrink-0" />
           <span className="min-w-0">
-            <span className="block text-lg font-extrabold tracking-tight leading-tight">Rent-Go</span>
+            <span className="block text-lg font-extrabold tracking-tight leading-tight">FoxRent</span>
             <span className={`block text-[9px] font-bold tracking-widest uppercase ${
               isDarkMode ? 'text-emerald-200/60' : 'text-emerald-700/70'
             }`}>Panel Admin</span>
