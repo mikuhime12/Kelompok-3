@@ -1,14 +1,17 @@
 # Deploy Rent-Go: Vercel (frontend) + Railway (backend) + Supabase (database)
 
-Status: **sisi kode siap** (issue #33). Deploy itu sendiri membutuhkan akun
-Vercel/Railway/Supabase/Sentry milik pemilik dan pengisian env rahasia di
-dashboard masing-masing — langkah manualnya persis di bawah. Jangan klaim
-ter-deploy sebelum smoke test langkah 5 lulus di URL production.
+Status: **production sudah online** (issue #33) — frontend Vercel di
+`https://kelompok-3-ochre.vercel.app`, backend Railway di
+`https://kelompok-3-production.up.railway.app` (`/readyz` 200,
+`database: ok`), database/storage Supabase. Yang belum terbukti adalah
+run CD hijau dari merge ke `main` (cycle test Tugas 6, langkah 7):
+secret/variable Actions di bawah harus lengkap dulu, kalau tidak job CD
+gagal eksplisit. Env rahasia tetap hanya di dashboard masing-masing.
 
 Branch yang di-deploy: `main` (struktur `frontend/` + `backend/`).
 Setiap push/merge ke `main` menjalankan pipeline CD
 `.github/workflows/cd.yml`: build produksi frontend, deploy backend
-ke Railway via Deploy Hook, deploy frontend ke Vercel via Deploy
+ke Railway via Railway CLI (`railway up`), deploy frontend ke Vercel via Deploy
 Hook, lalu smoke test URL publik. Urutan awal penting karena
 frontend dan backend saling butuh URL satu sama lain.
 
@@ -31,7 +34,7 @@ sebagai opsi sukarela di menu **Ganti Password**.
 4. Project Settings → API: catat `SUPABASE_URL` dan kunci
    **service_role** (rahasia, hanya env backend Railway).
 
-Migrasi tidak perlu dijalankan manual dari lokal: `render.yaml`
+Migrasi tidak perlu dijalankan manual dari lokal: `backend/railway.json`
 menjalankan `npm run migrate-up` sebelum server start, dan
 `node-pg-migrate` sudah di `dependencies`. Seed data awal sekali saja
 setelah deploy pertama (dari lokal dengan `DATABASE_URL` production di
@@ -72,9 +75,9 @@ hanya baris yang belum ada yang ditambahkan.
    - `SENTRY_DSN` (opsional); kosong = Sentry no-op.
 4. Deploy, lalu verifikasi `<url>/readyz` → status ready dan
    `<url>/healthz` → liveness. Catatan biaya: Railway tidak punya
-   free-tier permanen seperti Railway; akun baru dapat trial credit
-   dan setelahnya plan berbayar termurah — pantau usage agar tetap
-   nol/biaya minimal untuk tugas.
+   free-tier permanen; akun baru dapat trial credit dan setelahnya
+   plan berbayar termurah — pantau usage agar tetap nol/biaya minimal
+   untuk tugas.
 
 ## 3. Frontend (Vercel)
 
@@ -135,11 +138,16 @@ hanya baris yang belum ada yang ditambahkan.
      (retry +/- 3 menit untuk cold start Railway free-tier).
 - Konfigurasi sekali di GitHub repo > Settings > Secrets and
   variables > Actions:
-  - Secrets: `RAILWAY_TOKEN` (Railway > service > Settings >
-    Deploy Hook), `VERCEL_DEPLOY_HOOK_URL` (Vercel > project >
-    Settings > Git > Deploy Hooks, branch `main`).
-  - Variables: `VITE_API_BASE_URL`, `BACKEND_PUBLIC_URL`,
-    `FRONTEND_PUBLIC_URL`.
+  - Secrets: `RAILWAY_TOKEN` (Railway > Project > Settings > Tokens,
+    project token environment production), `VERCEL_DEPLOY_HOOK_URL`
+    (Vercel > project > Settings > Git > Deploy Hooks, branch `main`).
+    Keduanya dibaca `cd.yml` dari `secrets.*`, jadi jangan ditaruh di
+    Variables.
+  - Variables: `RAILWAY_SERVICE_ID` (Railway > service backend >
+    Settings > Service ID; dibaca dari `vars.*`, bukan Secret),
+    `VITE_API_BASE_URL` (URL HTTPS backend Railway),
+    `BACKEND_PUBLIC_URL` (URL publik backend untuk smoke test),
+    `FRONTEND_PUBLIC_URL` (URL publik frontend Vercel).
   Secret/variable yang belum diisi membuat job CD gagal dengan pesan
   eksplisit — itu disengaja, bukan hijau palsu.
 - Matikan GitHub auto-deploy di Railway service agar deploy
@@ -149,8 +157,15 @@ hanya baris yang belum ada yang ditambahkan.
   dengan isi sama; nonaktifkan bila plan tim memungkinkan.
 - Dependabot (`.github/dependabot.yml`) aktif untuk PR pembaruan
   dependensi mingguan.
-- Siklus bukti Tugas 6: buat PR fitur kecil ke `main`, merge, lalu
-  screenshot run CD hijau + log tahapannya dan aplikasi online.
+- Siklus bukti Tugas 6 (cycle test): PR kecil ke `main` → 1 approval →
+  merge → run CD hijau 4 job (verify-frontend, deploy-backend,
+  deploy-frontend, smoke-test) → versi online terbit dari commit merge
+  yang sama. Urutan ini hanya hijau bila secret/variable di atas sudah
+  lengkap **sebelum** merge; merge lebih dulu membuat run CD merah
+  dengan pesan nama yang kurang. Bukti yang disimpan: screenshot
+  halaman run CD hijau + log smoke-test, deployment Railway ACTIVE dan
+  Vercel Ready dari commit yang sama, dan tab `/readyz` backend.
+  Run CI hijau bukan pengganti bukti CD ini.
 
 ## Catatan
 
