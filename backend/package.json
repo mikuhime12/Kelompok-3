@@ -27,7 +27,7 @@
     "express": "^5.3.0",
     "express-session": "^1.18.2",
     "node-pg-migrate": "^9.0.1",
-    "nodemailer": "^11.1.0",
+    "nodemailer": "^11.4.1",
     "pg": "^8.23.1"
   },
   "engines": {
