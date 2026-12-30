@@ -122,7 +122,17 @@ export default function FleetSection({
           {visibleVehicles.map((car) => (
             <div
               key={car.id}
-              className="group bg-white rounded-2xl border border-slate-200/80 hover:border-emerald-300 shadow-sm hover:shadow-xl hover:shadow-emerald-900/5 transition-all duration-300 flex flex-col justify-between overflow-hidden"
+              role="button"
+              tabIndex={0}
+              aria-label={`Pilih ${car.name}`}
+              onClick={() => onSelectVehicle(car)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  onSelectVehicle(car);
+                }
+              }}
+              className="group cursor-pointer bg-white rounded-2xl border border-slate-200/80 hover:border-emerald-300 shadow-sm hover:shadow-xl hover:shadow-emerald-900/5 transition-all duration-300 flex flex-col justify-between overflow-hidden"
             >
               <div>
                 {/* Image Container with Badges */}
@@ -208,7 +218,7 @@ export default function FleetSection({
 
                   <button
                     type="button"
-                    onClick={() => onSelectVehicle(car)}
+                    onClick={(event) => { event.stopPropagation(); onSelectVehicle(car); }}
                     className="bg-[#12211d] hover:bg-emerald-900 active:scale-95 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition duration-150 shadow-sm"
                   >
                     Sewa Sekarang

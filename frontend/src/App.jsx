@@ -234,6 +234,16 @@ export default function App() {
     }
   };
 
+  // Guest yang klik kendaraan langsung diarahkan login, bukan modal booking.
+  const handleSelectVehicle = (car) => {
+    if (authLoading) return;
+    if (!user) {
+      setAuthMode('login');
+      return;
+    }
+    setSelectedVehicleForBooking(car);
+  };
+
   const handleSelectNavCategory = (category) => {
     if (category === 'Sewa Motor') {
       setSelectedVehicleType('motor');
@@ -407,7 +417,7 @@ export default function App() {
             }
             setActiveCategory(category);
           }}
-          onSelectVehicle={(car) => setSelectedVehicleForBooking(car)}
+          onSelectVehicle={handleSelectVehicle}
         />
 
         {/* Location Hubs */}
