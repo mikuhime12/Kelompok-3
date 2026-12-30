@@ -184,6 +184,82 @@ test("mailer: tanpa SMTP di development, tautan masuk log (fallback)", async () 
   assert.ok(lines.join("\n").includes("verifyToken=abc"));
 });
 
+test("mailer: Brevo HTTPS API dipakai bila BREVO_API_KEY terisi", async () => {
+  process.env.NODE_ENV = "test";
+  process.env.BREVO_API_KEY = "kunci-uji-bukan-asli";
+  process.env.MAIL_FROM = "Rent-Go <no-reply@contoh.id>";
+  delete process.env.SMTP_HOST;
+  const { sendActionEmail, brevoConfigured, parseMailFrom } = await import("../lib/mailer.js");
+  assert.equal(brevoConfigured(process.env), true);
+  assert.deepEqual(parseMailFrom("Rent-Go <no-reply@contoh.id>"), {
+    name: "Rent-Go",
+    email: "no-reply@contoh.id",
+  });
+  assert.deepEqual(parseMailFrom("no-reply@contoh.id"), { email: "no-reply@contoh.id" });
+
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, options });
+    return { ok: true, status: 201, text: async () => "{}" };
+  };
+  try {
+    const result = await sendActionEmail({
+      to: "user@contoh.id",
+      subject: "Verifikasi",
+      intro: "Halo",
+      actionLabel: "Klik",
+      url: "https://contoh.id/?verifyToken=abc",
+    });
+    assert.deepEqual(result, { delivered: true, via: "brevo" });
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.BREVO_API_KEY;
+    delete process.env.MAIL_FROM;
+  }
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://api.brevo.com/v3/smtp/email");
+  assert.equal(calls[0].options.headers["api-key"], "kunci-uji-bukan-asli");
+  const body = JSON.parse(calls[0].options.body);
+  assert.deepEqual(body.sender, { name: "Rent-Go", email: "no-reply@contoh.id" });
+  assert.deepEqual(body.to, [{ email: "user@contoh.id" }]);
+  assert.ok(body.htmlContent.includes("verifyToken=abc"));
+  assert.ok(body.textContent.includes("verifyToken=abc"));
+});
+
+test("mailer: error Brevo tidak melempar dan tidak membocorkan key", async () => {
+  process.env.NODE_ENV = "test";
+  process.env.BREVO_API_KEY = "kunci-rahasia-uji";
+  process.env.MAIL_FROM = "no-reply@contoh.id";
+  const { sendActionEmail } = await import("../lib/mailer.js");
+  const originalFetch = globalThis.fetch;
+  const originalError = console.error;
+  const lines = [];
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 401,
+    text: async () => '{"message":"Key not found"}',
+  });
+  console.error = (...args) => lines.push(args.join(" "));
+  try {
+    const result = await sendActionEmail({
+      to: "user@contoh.id",
+      subject: "Uji",
+      intro: "Halo",
+      actionLabel: "Klik",
+      url: "https://contoh.id/?resetToken=xyz",
+    });
+    assert.deepEqual(result, { delivered: false, via: "brevo-error" });
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.error = originalError;
+    delete process.env.BREVO_API_KEY;
+    delete process.env.MAIL_FROM;
+  }
+  assert.ok(lines.join("\n").includes("401"));
+  assert.ok(!lines.join("\n").includes("kunci-rahasia-uji"));
+});
+
 test("migrasi 1802: menetralkan must_change_password, rollback hanya admin bawaan", async () => {
   const { up, down } = await import(
     "../migrations/1802000000000_batalkan-wajib-ganti-password-admin.js"

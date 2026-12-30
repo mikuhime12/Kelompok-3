@@ -68,9 +68,12 @@ hanya baris yang belum ada yang ditambahkan.
    - `SESSION_SECRET`: acak ≥ 32 karakter. Placeholder ditolak.
    - `FRONTEND_ORIGIN` + `APP_BASE_URL`: sementara domain Vercel
      rencana, diperbaiki persis di langkah 4.
-   - SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`,
-     `SMTP_PASS`, `MAIL_FROM` — wajib agar verifikasi email/reset
-     password terkirim di production.
+   - Email: `BREVO_API_KEY` + `MAIL_FROM` — wajib agar verifikasi
+     email/reset password terkirim di production. Railway
+     Free/Trial/Hobby memblokir outbound SMTP (Gmail SMTP selalu
+     timeout), jadi jalur utama adalah Brevo HTTPS API; langkah
+     aktivasinya di bagian "Email (Brevo)" di bawah. SMTP
+     (`SMTP_HOST` dst.) hanya fallback lokal/VPS.
    - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (langkah 1.4).
    - `SENTRY_DSN` (opsional); kosong = Sentry no-op.
 4. Deploy, lalu verifikasi `<url>/readyz` → status ready dan
@@ -166,6 +169,35 @@ hanya baris yang belum ada yang ditambahkan.
   halaman run CD hijau + log smoke-test, deployment Railway ACTIVE dan
   Vercel Ready dari commit yang sama, dan tab `/readyz` backend.
   Run CI hijau bukan pengganti bukti CD ini.
+
+## Email (Brevo HTTPS API, issue #28)
+
+Railway Free/Trial/Hobby memblokir outbound SMTP, jadi Gmail SMTP dari
+backend production selalu timeout. Jalur yang tidak diblokir adalah
+HTTPS API penyedia email transaksional; kode memakai Brevo bila
+`BREVO_API_KEY` terisi, SMTP tetap fallback bila kosong.
+
+Aktivasi (sekali, oleh pemilik akun):
+
+1. Buat akun gratis di brevo.com.
+2. Verifikasi sender: menu Senders & IP → Add a sender → isi email
+   pengirim, klik tautan verifikasi yang dikirim ke email itu.
+   Tanpa domain sendiri pun bisa, cukup email terverifikasi.
+3. Buat API key: Settings → SMTP & API → API Keys → Generate.
+4. Di Railway → service backend → Variables, isi:
+   - `BREVO_API_KEY` = API key dari langkah 3 (rahasia; jangan masuk
+     repo/chat/frontend).
+   - `MAIL_FROM` = `Rent-Go <email-sender-terverifikasi>`.
+   Variabel SMTP lama boleh dihapus agar tidak membingungkan.
+5. Redeploy backend (Deploy pada perubahan Variables).
+6. Uji asli: register akun baru dengan email yang bisa dibuka →
+   email verifikasi harus sampai → klik tautan → login. Ulangi untuk
+   lupa password → email reset sampai. Cek juga folder spam.
+   Bila gagal, log Railway menampilkan `[mailer] ... via Brevo: ...`
+   dengan status HTTP Brevo (401 = key salah, 400 = sender belum
+   terverifikasi).
+
+Issue #28 baru ditutup setelah uji email asli di langkah 6 berhasil.
 
 ## Catatan
 
