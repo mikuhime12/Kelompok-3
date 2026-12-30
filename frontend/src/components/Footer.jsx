@@ -13,9 +13,9 @@ export default function Footer({ onSelectCategory }) {
           {/* Col 1: Brand Info (span 2 on lg) */}
           <div className="lg:col-span-2">
             <div className="flex items-center gap-3 mb-4">
-              <img src="/foxrent-logo.svg" alt="Logo FoxRent" className="w-11 h-11 object-contain" />
+              <img src="/foxrent-logo.svg" alt="Logo Rent-Go" className="w-11 h-11 object-contain" />
               <span className="flex flex-col">
-                <span className="text-lg font-extrabold text-emerald-600 tracking-tight leading-tight">FoxRent</span>
+                <span className="text-lg font-extrabold text-emerald-600 tracking-tight leading-tight">Rent-Go</span>
                 <span className="text-[8px] font-bold tracking-widest text-slate-500 uppercase">Rental Kendaraan</span>
               </span>
             </div>
@@ -32,7 +32,7 @@ export default function Footer({ onSelectCategory }) {
                   href={bantuanUrl}
                   target="_blank"
                   rel="noreferrer"
-                  aria-label="WhatsApp FoxRent"
+                  aria-label="WhatsApp Rent-Go"
                   className="w-8 h-8 rounded-full bg-slate-100 hover:bg-emerald-100 hover:text-emerald-600 text-slate-600 flex items-center justify-center transition"
                 >
                   <MessageCircle className="w-4 h-4" />
@@ -144,7 +144,7 @@ export default function Footer({ onSelectCategory }) {
         {/* Bottom Sub-bar */}
         <div className="pt-8 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-slate-500">
           <div>
-            © 2026 FoxRent. Seluruh hak cipta dilindungi.
+            © 2026 Rent-Go. Seluruh hak cipta dilindungi.
           </div>
 
           <div className="flex items-center gap-2 text-slate-500 font-medium">

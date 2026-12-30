@@ -8,7 +8,7 @@ import { Badge, State } from './ui';
 const ROLE_ORDER = ['admin', 'client'];
 const ROLE_HINT = {
   admin: 'Akses penuh, selalu semua izin (tidak dapat dikurangi).',
-  client: 'Pengguna aplikasi FoxRent; umumnya tanpa akses halaman admin.',
+  client: 'Pengguna aplikasi Rent-Go; umumnya tanpa akses halaman admin.',
 };
 
 export default function RolesSection({ onSaved }) {
