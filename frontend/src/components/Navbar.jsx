@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { whatsappUrl } from '../lib/contact';
-import { Headphones, Menu, X, LogOut, CarFront, History, Moon, Sun, LayoutDashboard, ClipboardList, KeyRound } from 'lucide-react';
+import { Headphones, Menu, X, LogOut, History, Moon, Sun, LayoutDashboard, ClipboardList, KeyRound } from 'lucide-react';
 
 export default function Navbar({
   onSelectCategory,
@@ -42,12 +42,10 @@ export default function Navbar({
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
             aria-label="Kembali ke atas"
           >
-            <div className="w-10 h-10 rounded-2xl bg-[#173c35] flex items-center justify-center text-[#d5f36a]">
-              <CarFront className="w-5 h-5" />
-            </div>
+            <img src="/foxrent-logo.svg" alt="Logo Rent-Go" className="w-12 h-12 object-contain" />
             <div className="flex flex-col">
               <div className="flex items-center gap-1">
-                <span className="text-xl font-extrabold text-slate-900 tracking-tight">Rent-Go</span>
+                <span className="text-xl font-extrabold text-emerald-600 tracking-tight">Rent-Go</span>
               </div>
               <span className="text-[9px] font-bold tracking-widest text-slate-500 uppercase -mt-1">
                 RENTAL KENDARAAN

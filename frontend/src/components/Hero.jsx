@@ -15,7 +15,14 @@ export default function Hero({ searchQuery, setSearchQuery, onSearchSubmit }) {
       {/* Decorative ambient background glows */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-6xl h-96 bg-gradient-to-b from-emerald-200/40 via-emerald-100/20 to-transparent blur-3xl -z-10 pointer-events-none" />
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6">
+      <div className="relative max-w-5xl mx-auto px-4 sm:px-6">
+        {/* Kartu maskot Rent-Go */}
+        <div className="mx-auto mb-6 flex w-fit items-center gap-3 rounded-2xl bg-[#173c35] px-4 py-3 text-left shadow-lg shadow-emerald-900/20 lg:absolute lg:right-0 lg:top-0 lg:mx-0 lg:mb-0">
+          <p className="text-xs font-bold leading-snug text-white sm:text-sm">
+            Rent-Go -<br />Sewa Mobil &amp; Motor<br />Hemat!
+          </p>
+          <img src="/foxrent-logo.svg" alt="Rubah Rent-Go" className="h-16 w-16 object-contain sm:h-20 sm:w-20" />
+        </div>
         
         {/* Main Heading */}
         <h1 className="text-3xl sm:text-5xl lg:text-[54px] font-extrabold text-[#173c35] dark:text-white tracking-tight leading-[1.14] mb-5">

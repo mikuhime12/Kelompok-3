@@ -1,4 +1,4 @@
-import { ShieldCheck, MessageCircle, CarFront } from 'lucide-react';
+import { ShieldCheck, MessageCircle } from 'lucide-react';
 import { whatsappUrl } from '../lib/contact';
 
 export default function Footer({ onSelectCategory }) {
@@ -13,11 +13,10 @@ export default function Footer({ onSelectCategory }) {
           {/* Col 1: Brand Info (span 2 on lg) */}
           <div className="lg:col-span-2">
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-9 h-9 rounded-xl bg-[#173c35] flex items-center justify-center text-[#d5f36a]">
-                <CarFront className="w-5 h-5" />
-              </div>
-              <span className="text-lg font-extrabold text-slate-900 tracking-tight">
-                Rent-Go
+              <img src="/foxrent-logo.svg" alt="Logo Rent-Go" className="w-11 h-11 object-contain" />
+              <span className="flex flex-col">
+                <span className="text-lg font-extrabold text-emerald-600 tracking-tight leading-tight">Rent-Go</span>
+                <span className="text-[8px] font-bold tracking-widest text-slate-500 uppercase">Rental Kendaraan</span>
               </span>
             </div>
 

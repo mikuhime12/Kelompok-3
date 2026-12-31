@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { ArrowRight, CarFront, Eye, EyeOff, KeyRound, Mail, Moon, Sun, X } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, KeyRound, Mail, Moon, Sun, X } from 'lucide-react';
 import { apiJson } from '../lib/api';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { validateAuthForm } from '../lib/validation';
@@ -145,10 +145,11 @@ export default function LoginScreen({
           />
           <div className="absolute inset-0 bg-gradient-to-br from-[#173c35]/95 via-[#173c35]/70 to-[#173c35]/20" />
           <div className="relative flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-[#d5f36a] text-[#173c35] flex items-center justify-center">
-              <CarFront className="w-6 h-6" />
-            </div>
-            <span className="text-2xl font-black">Rent-Go</span>
+            <img src="/foxrent-logo.svg" alt="Logo Rent-Go" className="w-14 h-14 object-contain" />
+            <span className="flex flex-col">
+              <span className="text-2xl font-black leading-tight">Rent-Go</span>
+              <span className="text-[9px] font-bold tracking-widest text-white/70 uppercase">Rental Kendaraan</span>
+            </span>
           </div>
           <div className="relative max-w-md py-10 lg:py-0">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#d5f36a] mb-4">Rental mobil & motor</p>

@@ -106,9 +106,7 @@ export default function AdminPage({
         <div className={`px-5 py-5 flex items-center gap-3 border-b ${
           isDarkMode ? 'border-white/10' : 'border-emerald-100'
         }`}>
-          <span className="w-10 h-10 rounded-2xl bg-[#173c35] text-[#d5f36a] flex items-center justify-center flex-shrink-0">
-            <CarFront className="w-5 h-5" />
-          </span>
+          <img src="/foxrent-logo.svg" alt="Logo Rent-Go" className="w-12 h-12 object-contain flex-shrink-0" />
           <span className="min-w-0">
             <span className="block text-lg font-extrabold tracking-tight leading-tight">Rent-Go</span>
             <span className={`block text-[9px] font-bold tracking-widest uppercase ${

@@ -21,15 +21,15 @@ export default function FleetSection({
   const getBadgeStyle = (badgeColor) => {
     switch (badgeColor) {
       case 'emerald':
-        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        return 'bg-emerald-600/90 text-white border-white/25';
       case 'purple':
-        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        return 'bg-emerald-600/90 text-white border-white/25';
       case 'amber':
-        return 'bg-amber-50 text-amber-800 border-amber-200';
+        return 'bg-amber-500/95 text-slate-950 border-white/25';
       case 'blue':
-        return 'bg-blue-50 text-blue-700 border-blue-200';
+        return 'bg-blue-600/90 text-white border-white/25';
       default:
-        return 'bg-slate-50 text-slate-700 border-slate-200';
+        return 'bg-slate-800/85 text-white border-white/25';
     }
   };
 
@@ -122,7 +122,17 @@ export default function FleetSection({
           {visibleVehicles.map((car) => (
             <div
               key={car.id}
-              className="group bg-white rounded-2xl border border-slate-200/80 hover:border-emerald-300 shadow-sm hover:shadow-xl hover:shadow-emerald-900/5 transition-all duration-300 flex flex-col justify-between overflow-hidden"
+              role="button"
+              tabIndex={0}
+              aria-label={`Pilih ${car.name}`}
+              onClick={() => onSelectVehicle(car)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  onSelectVehicle(car);
+                }
+              }}
+              className="group cursor-pointer bg-white rounded-2xl border border-slate-200/80 hover:border-emerald-300 shadow-sm hover:shadow-xl hover:shadow-emerald-900/5 transition-all duration-300 flex flex-col justify-between overflow-hidden"
             >
               <div>
                 {/* Image Container with Badges */}
@@ -147,7 +157,7 @@ export default function FleetSection({
                     <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border shadow-sm backdrop-blur-sm ${getBadgeStyle(car.badgeColor)}`}>
                       {car.badge}
                     </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/90 text-slate-700 border border-white/60 shadow-sm backdrop-blur-sm">
+                    <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-slate-900/80 text-white border border-white/25 shadow-sm backdrop-blur-sm">
                       Tahun {car.year}
                     </span>
                   </div>
@@ -208,7 +218,7 @@ export default function FleetSection({
 
                   <button
                     type="button"
-                    onClick={() => onSelectVehicle(car)}
+                    onClick={(event) => { event.stopPropagation(); onSelectVehicle(car); }}
                     className="bg-[#12211d] hover:bg-emerald-900 active:scale-95 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition duration-150 shadow-sm"
                   >
                     Sewa Sekarang
