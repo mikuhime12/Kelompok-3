@@ -1,45 +1,37 @@
-// Integrasi Sentry sisi kode (backend) tanpa dependensi SDK tambahan:
-// mengirim event error ke endpoint envelope Sentry memakai DSN dari env
-// SENTRY_DSN. Bila DSN kosong/tidak valid -> no-op total (tidak ada
-// request keluar, aplikasi jalan seperti biasa). DSN tidak pernah
-// ditulis di repo; isi hanya di env hosting (Render).
+// Integrasi Sentry backend memakai SDK resmi @sentry/node.
+// DSN diisi lewat env hosting Railway (SENTRY_DSN), tidak pernah ditulis
+// di repo. Bila DSN kosong/tidak valid -> no-op total (SDK tidak
+// diinisialisasi, aplikasi jalan seperti biasa).
 // Opsional: SENTRY_ENVIRONMENT (default NODE_ENV), SENTRY_RELEASE.
-import crypto from "node:crypto";
+import * as Sentry from "@sentry/node";
 import { log, redact } from "./logger.js";
 
-/** Parse DSN Sentry -> { envelopeUrl, publicKey } atau null bila tidak sah. */
-export function parseSentryDsn(dsn) {
-  if (typeof dsn !== "string" || !dsn.trim()) return null;
+/** DSN dianggap sah bila URL https dengan public key dan project id angka. */
+export function isValidSentryDsn(dsn) {
+  if (typeof dsn !== "string" || !dsn.trim()) return false;
   try {
     const url = new URL(dsn.trim());
     const projectId = url.pathname.replace(/\//g, "");
-    if (!url.username || !/^\d+$/.test(projectId)) return null;
-    if (url.protocol !== "https:" && url.hostname !== "localhost") return null;
-    return {
-      envelopeUrl: `${url.protocol}//${url.host}/api/${projectId}/envelope/`,
-      publicKey: url.username,
-    };
+    if (!url.username || !/^\d+$/.test(projectId)) return false;
+    return url.protocol === "https:" || url.hostname === "localhost";
   } catch {
-    return null;
+    return false;
   }
 }
 
-let warnedInvalid = false;
-
 export function sentryEnabled(env = process.env) {
-  return parseSentryDsn(env.SENTRY_DSN) !== null;
+  return isValidSentryDsn(env.SENTRY_DSN);
 }
 
-/**
- * Kirim satu error ke Sentry (fire-and-forget, timeout 3 detik, kegagalan
- * pengiriman hanya dicatat di log). Mengembalikan true bila pengiriman
- * dicoba, false bila no-op. `fetchImpl` bisa disuntik untuk tes.
- */
-export function captureException(error, context = {}, { env = process.env, fetchImpl = fetch } = {}) {
-  const raw = env.SENTRY_DSN;
-  if (!raw) return false;
-  const parsed = parseSentryDsn(raw);
-  if (!parsed) {
+let initialized = false;
+let warnedInvalid = false;
+
+/** Inisialisasi SDK Sentry. Aman dipanggil walau DSN kosong. */
+export function initSentry(env = process.env) {
+  if (initialized) return true;
+  const dsn = env.SENTRY_DSN;
+  if (!dsn) return false;
+  if (!isValidSentryDsn(dsn)) {
     if (!warnedInvalid) {
       warnedInvalid = true;
       log("warn", "sentry_dsn_invalid", {
@@ -48,51 +40,31 @@ export function captureException(error, context = {}, { env = process.env, fetch
     }
     return false;
   }
-
-  const eventId = crypto.randomBytes(16).toString("hex");
-  const event = {
-    event_id: eventId,
-    timestamp: new Date().toISOString(),
-    platform: "node",
-    level: "error",
+  Sentry.init({
+    dsn: dsn.trim(),
     environment: env.SENTRY_ENVIRONMENT || env.NODE_ENV || "development",
     ...(env.SENTRY_RELEASE ? { release: env.SENTRY_RELEASE } : {}),
-    exception: {
-      values: [
-        {
-          type: error?.name || "Error",
-          value: String(error?.message || error || "Unknown error").slice(0, 1000),
-          stacktrace: error?.stack
-            ? { frames: [{ filename: "backend", function: String(error.stack).slice(0, 4000) }] }
-            : undefined,
-        },
-      ],
-    },
-    tags: { requestId: context.requestId, path: context.path, method: context.method },
-    extra: redact(context.extra ?? {}),
-  };
-  const envelope = [
-    JSON.stringify({ event_id: eventId, sent_at: new Date().toISOString() }),
-    JSON.stringify({ type: "event" }),
-    JSON.stringify(event),
-  ].join("\n");
+    // Hanya error monitoring; tracing dimatikan agar kuota paket
+    // gratis hemat.
+    tracesSampleRate: 0,
+  });
+  initialized = true;
+  return true;
+}
 
-  Promise.resolve()
-    .then(() =>
-      fetchImpl(parsed.envelopeUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-sentry-envelope",
-          "X-Sentry-Auth":
-            `Sentry sentry_version=7, sentry_client=rent-go-backend/1.0, ` +
-            `sentry_key=${parsed.publicKey}`,
-        },
-        body: envelope,
-        signal: AbortSignal.timeout(3000),
-      })
-    )
-    .catch((sendError) => {
-      log("warn", "sentry_send_failed", { errorMessage: sendError?.message });
-    });
+/**
+ * Kirim satu error ke Sentry lewat SDK. Mengembalikan true bila event
+ * diteruskan ke SDK, false bila no-op (DSN kosong/tidak valid).
+ */
+export function captureException(error, context = {}, { env = process.env } = {}) {
+  if (!initSentry(env)) return false;
+  Sentry.captureException(error, {
+    tags: {
+      requestId: context.requestId,
+      path: context.path,
+      method: context.method,
+    },
+    extra: redact(context.extra ?? {}),
+  });
   return true;
 }

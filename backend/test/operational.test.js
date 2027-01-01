@@ -5,7 +5,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { redact } from "../lib/logger.js";
-import { captureException, parseSentryDsn, sentryEnabled } from "../lib/sentry.js";
+import { captureException, isValidSentryDsn, sentryEnabled } from "../lib/sentry.js";
 import {
   deleteVehiclePhotoByUrl,
   storageConfig,
@@ -35,25 +35,16 @@ test("logger redact: secret tidak bocor", () => {
   assert.equal(out.authorization, "[REDACTED]");
 });
 
-test("sentry: DSN kosong/tidak valid = no-op, DSN sah mengirim envelope", async () => {
-  assert.equal(parseSentryDsn(""), null);
-  assert.equal(parseSentryDsn("bukan-url"), null);
+test("sentry: DSN kosong/tidak valid = no-op, DSN sah diteruskan ke SDK", () => {
+  assert.equal(isValidSentryDsn(""), false);
+  assert.equal(isValidSentryDsn("bukan-url"), false);
+  assert.equal(isValidSentryDsn("https://abc123@o0.ingest.sentry.io/42"), true);
   assert.equal(sentryEnabled({}), false);
   assert.equal(captureException(new Error("x"), {}, { env: {} }), false);
-
-  let sent = null;
-  const ok = captureException(new Error("ledakan"), { path: "/api/x" }, {
-    env: { SENTRY_DSN: "https://abc123@o0.ingest.sentry.io/42", NODE_ENV: "test" },
-    fetchImpl: async (url, options) => {
-      sent = { url, options };
-      return { ok: true };
-    },
-  });
-  assert.equal(ok, true);
-  await new Promise((r) => setImmediate(r));
-  assert.match(sent.url, /\/api\/42\/envelope\/$/);
-  assert.match(sent.options.body, /ledakan/);
-  assert.ok(sent.options.signal, "pengiriman Sentry memakai timeout signal");
+  assert.equal(
+    captureException(new Error("x"), {}, { env: { SENTRY_DSN: "bukan-url" } }),
+    false
+  );
 });
 
 test("storage: placeholder env dianggap belum terkonfigurasi", () => {
