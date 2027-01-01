@@ -3,12 +3,14 @@ import pool from "./db.js";
 import { expireStalePending } from "./lib/bookingExpiry.js";
 import { log } from "./lib/logger.js";
 import { installGracefulShutdown } from "./lib/gracefulShutdown.js";
-import { captureException, sentryEnabled } from "./lib/sentry.js";
+import { captureException, initSentry, sentryEnabled } from "./lib/sentry.js";
+
+initSentry();
 
 const PORT = Number(process.env.PORT || 3000);
 
 // Error tak tertangkap tetap dicatat + dikirim ke Sentry (bila DSN diatur)
-// sebelum proses keluar; hosting (Render) akan me-restart instance.
+// sebelum proses keluar; hosting (Railway) akan me-restart instance.
 process.on("uncaughtException", (error) => {
   log("error", "uncaught_exception", {
     errorMessage: error?.message,
