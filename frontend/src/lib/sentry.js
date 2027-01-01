@@ -64,13 +64,13 @@ export function captureException(error, context = {}) {
     JSON.stringify(event),
   ].join('\n');
 
-  // sendBeacon agar event tetap terkirim walau halaman ditutup; fallback fetch.
-  const blob = new Blob([envelope], { type: 'application/x-sentry-envelope' });
-  if (navigator.sendBeacon?.(`${parsed.envelopeUrl}?sentry_key=${parsed.publicKey}&sentry_version=7`, blob)) {
-    return true;
-  }
+  // fetch keepalive agar event tetap terkirim walau halaman ditutup.
+  // credentials 'omit' wajib: sendBeacon mengirim kredensial dan Sentry
+  // menolaknya karena Access-Control-Allow-Origin hanya wildcard.
   fetch(parsed.envelopeUrl, {
     method: 'POST',
+    mode: 'cors',
+    credentials: 'omit',
     headers: {
       'Content-Type': 'application/x-sentry-envelope',
       'X-Sentry-Auth': `Sentry sentry_version=7, sentry_client=rent-go-frontend/1.0, sentry_key=${parsed.publicKey}`,
