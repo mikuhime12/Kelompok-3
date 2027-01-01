@@ -1,5 +1,6 @@
 import { env } from 'node:process'
 import react from '@vitejs/plugin-react'
+import { sentryVitePlugin } from '@sentry/vite-plugin'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 
@@ -41,11 +42,31 @@ export default defineConfig(({ command }) => {
     base: env.VITE_BASE_PATH
       ? `${env.VITE_BASE_PATH.replace(/\/?$/, '/')}`
       : '/',
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      // Unggah source map ke Sentry (gratis) hanya bila SENTRY_AUTH_TOKEN
+      // ada di environment build (Vercel Production / GitHub Actions secret).
+      // Tanpa token plugin tidak dipasang sama sekali, jadi build lokal dan
+      // CI tetap lolos. Token jangan pernah ditulis/commit ke repo.
+      ...(env.SENTRY_AUTH_TOKEN
+        ? [
+            sentryVitePlugin({
+              org: 'gogio',
+              project: 'rent-go-frontend',
+              authToken: env.SENTRY_AUTH_TOKEN,
+              sourcemaps: {
+                assets: './dist/**',
+                // Hapus .map setelah unggah agar tidak ikut terpublikasi.
+                filesToDeleteAfterUpload: './dist/**/*.map',
+              },
+            }),
+          ]
+        : []),
+    ],
     build: {
       // Source map 'hidden': file .map dibuat saat build tetapi tidak
-      // dirujuk dari bundle, siap diunggah ke Sentry agar stack trace
-      // terbaca. Unggah butuh SENTRY_AUTH_TOKEN milik pemilik akun.
+      // dirujuk dari bundle; plugin Sentry di atas yang mengunggahnya.
       sourcemap: 'hidden',
     },
   }
