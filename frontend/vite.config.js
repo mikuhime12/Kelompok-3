@@ -42,5 +42,11 @@ export default defineConfig(({ command }) => {
       ? `${env.VITE_BASE_PATH.replace(/\/?$/, '/')}`
       : '/',
     plugins: [react(), tailwindcss()],
+    build: {
+      // Source map 'hidden': file .map dibuat saat build tetapi tidak
+      // dirujuk dari bundle, siap diunggah ke Sentry agar stack trace
+      // terbaca. Unggah butuh SENTRY_AUTH_TOKEN milik pemilik akun.
+      sourcemap: 'hidden',
+    },
   }
 })
